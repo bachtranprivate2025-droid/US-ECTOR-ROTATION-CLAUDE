@@ -162,6 +162,13 @@ td.strc,th.strc{width:74px;min-width:74px}
 .idc a{color:var(--text)} .idc a:hover b{color:var(--accent)}
 .idc small{display:block}
 .big{font-weight:700;font-size:14px}
+.brd{min-width:160px}
+.bars{display:grid;grid-template-columns:40px 1fr 38px;gap:3px 6px;align-items:center;margin-top:5px;font-size:10.5px;color:var(--muted);font-family:var(--mono)}
+.bars .tr{height:7px;background:var(--chip);border-radius:2px;overflow:hidden}
+.bars .tr i{display:block;height:100%;border-radius:2px}
+.bars b{font-weight:600;text-align:right;color:var(--text)}
+.b-hi{background:var(--green)} .b-mid{background:var(--amber)} .b-lo{background:var(--red)}
+.amb{color:var(--amber)}
 .stocks{min-width:220px;max-width:280px}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .chip{font-size:10.5px;padding:1px 6px;border-radius:2px;font-family:var(--mono);background:var(--chip);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
@@ -293,6 +300,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
         <li><b>Điểm</b> = 0,15 × RS ngày + 0,35 × RS 1W + 0,50 × RS 1M. Xếp hạng theo điểm; <b>Sức mạnh /5</b> chia theo vị trí xếp hạng trong nhóm (top 20% = 5/5 … đáy = 1/5).</li>
         <li><b>Rotation</b>: RS 1W &gt; 0 &amp; RS 1M &gt; 0 → Leading mạnh (RS ngày &gt; 0) / Leading bền · nghỉ; RS 1W &gt; 0 &amp; RS 1M ≤ 0 → Improving ngắn hạn (RS ngày &gt; 0) / Trung tính; RS 1W ≤ 0 &amp; RS ngày &gt; 0 → Hồi kỹ thuật; còn lại → Weakening (RS 1M &gt; 0) / Lagging.</li>
         <li><b>RS vs SPY 10 phiên</b> = Perf 10 phiên ETF − SPY; mũi tên so với 3 phiên trước.</li>
+        <li><b>Độ rộng</b> = % cổ phiếu trong rổ của ETF đóng cửa trên MA20 / MA50 / MA200 (giá và MA từ TradingView, cập nhật theo phiên). Rổ: <i>holdings quỹ</i> = danh mục thật của các ETF SPDR (file holdings hằng ngày của State Street); <i>proxy ngành</i> = cổ phiếu Mỹ vốn hóa ≥ $300M cùng ngành TradingView (ETF không phải SPDR). Δ5 / Δ20 = thay đổi điểm % của tỷ lệ trên MA50 so với 5 / 20 phiên trước. Xanh ≥ 50%, vàng 25–50%, đỏ &lt; 25%. ETF tăng mà độ rộng thấp = dẫn dắt hẹp (vài mã vốn hóa lớn kéo).</li>
         <li><b>RVOL</b> = Volume / TB 20 phiên trước. TB10 = trung bình 10 phiên, Δ5 = so với 5 phiên trước. Màu tím = RVOL cao nhất nhóm.</li>
         <li><b>Rotation phiên / pre-market</b>: ETF yếu nhất ≤ −1%, ETF mạnh nhất ≥ +0,5%, spread ≥ 2 điểm %. Pre-market cần ≥ 80% ETF có giá trễ ≤ 20 phút.</li>
         <li>Dữ liệu được GitHub Actions lấy lại khoảng mỗi 5 phút trong giờ pre-market/phiên chính (lịch của GitHub có thể chậm vài phút); trang tự tải lại mỗi 60 giây.</li>
@@ -545,6 +553,7 @@ function cols(pre) {
     { k: "rs10", h: "RS vs SPY", s: "10 phiên", cls: "chartc", sort: (x) => (x.rs10 || [])[9] },
     { k: "rvol", h: "Relative RVOL", s: "10 phiên · tím = mạnh nhất", cls: "chartc", sort: (x) => x.rvol },
     { k: "rot", h: "Rotation", sort: (x) => x.rotation, str: true },
+    { k: "breadth", h: "Độ rộng", s: "% mã trên MA50 · MA20 / 50 / 200", cls: "brd", sort: (x) => (x.breadth || {}).ma50 },
     { k: "stocks", h: "Stock đại diện", s: "Perp Bybit · vốn hóa & thanh khoản", cls: "stocks", nosort: true },
     { k: "cat", h: "Catalyst", s: "động lực + ngày BCTC", cls: "cat", sort: (x) => x.earningsDate || "9999", str: true, asc: true });
   return c;
@@ -633,6 +642,16 @@ function cell(c, x, ctx) {
       const r10 = x.rvol10 || [];
       const d5 = isNum(r10[9]) && isNum(r10[4]) && r10[4] ? (r10[9] / r10[4] - 1) * 100 : null;
       return `${barSpark(r10, x.dates10)}<div class="cfoot"><span class="big num ${x.rvol === ctx.maxRvol ? "rvmax" : isNum(x.rvol) && x.rvol >= 1 ? "pos" : ""}">${fx(x.rvol)}</span><small>TB10 ${fx(avg)} · Δ5 ${fp(d5, 0)}</small></div>`;
+    }
+    case "breadth": {
+      const b = x.breadth;
+      if (!b) return `<span class="flat big">N/A</span><small>Chưa có rổ cổ phiếu</small>`;
+      const tone = (v) => (!isNum(v) ? "" : v >= 50 ? "b-hi" : v >= 25 ? "b-mid" : "b-lo");
+      const tcls = (v) => (!isNum(v) ? "flat" : v >= 50 ? "pos" : v >= 25 ? "amb" : "neg");
+      const row = (lbl, v) => `<span>${lbl}</span><span class="tr"><i class="${tone(v)}" style="width:${isNum(v) ? Math.max(2, Math.min(100, v)) : 0}%"></i></span><b>${isNum(v) ? NF[0].format(v) + "%" : "–"}</b>`;
+      const src = b.src === "holdings" ? "holdings quỹ" : "proxy ngành";
+      return `<span class="big num ${tcls(b.ma50)}">${isNum(b.ma50) ? NF[1].format(b.ma50) + "%" : "N/A"}</span><small>trên MA50 · Δ5 <span class="${cls(b.ma50chg5)}">${isNum(b.ma50chg5) ? fn(b.ma50chg5, 1) : "–"}</span> · Δ20 <span class="${cls(b.ma50chg20)}">${isNum(b.ma50chg20) ? fn(b.ma50chg20, 1) : "–"}</span></small>` +
+        `<div class="bars">${row("MA20", b.ma20)}${row("MA50", b.ma50)}${row("MA200", b.ma200)}</div><small>${b.n} mã · ${src}</small>`;
     }
     case "rot": return `<span class="rot-b ${ROT_CLS[x.rotation] || "r-neu"}">${esc(x.rotation)}</span>`;
   }

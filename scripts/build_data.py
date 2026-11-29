@@ -6,6 +6,8 @@ Sources
 - ETF net flow (USD, daily): ETFIQ Open Data  https://etfiq.com/data/
 - Next earnings date of the representative stock: TradingView scanner
 - Perpetual availability: Bybit v5 instruments-info (falls back to a stored snapshot)
+- Sector breadth (% members above MA20/50/200): TradingView scanner; members from SSGA SPDR
+  daily holdings, else a TradingView-industry proxy
 
 Only the Python standard library is used, so the GitHub Action needs no installs.
 Run `python scripts/build_data.py --mock` to build from synthetic prices (offline test).
@@ -171,6 +173,57 @@ class LiveFetcher:
                 out[row["s"]] = future[0].isoformat()
         return out
 
+    def _tv_scan(self, body: dict) -> list[dict]:
+        j = http_json("https://scanner.tradingview.com/america/scan", data=json.dumps(body).encode(),
+                      headers={"Content-Type": "application/json",
+                               "Origin": "https://www.tradingview.com",
+                               "Referer": "https://www.tradingview.com/"}, timeout=40)
+        cols = body["columns"]
+        return [dict(zip(cols, row.get("d") or []), symbol=row.get("s")) for row in j.get("data", [])]
+
+    def tv_universe(self) -> list[dict]:
+        return self._tv_scan({
+            "filter": [{"left": "market_cap_basic", "operation": "egreater", "right": 3e8},
+                       {"left": "type", "operation": "equal", "right": "stock"},
+                       {"left": "is_primary", "operation": "equal", "right": True}],
+            "markets": ["america"],
+            "columns": ["name", "sector", "industry", "close", "SMA20", "SMA50", "SMA200"],
+            "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
+            "range": [0, 6000]})
+
+    def tv_sp500(self) -> set[str]:
+        rows = self._tv_scan({"symbols": {"symbolset": ["SYML:SP;SPX"]}, "columns": ["name"], "range": [0, 600]})
+        return {r["name"] for r in rows if r.get("name")}
+
+    def ssga_holdings(self, etf: str) -> list[str]:
+        blob = http(SSGA_HOLDINGS.format(t=etf.lower()), timeout=40, retries=2,
+                    headers={"Accept": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,*/*"})
+        return holdings_from_rows(read_xlsx_rows(blob))
+
+    def daily_long(self, sym: str) -> list[dict]:
+        res = self._yahoo(sym, {"range": "1y", "interval": "1d", "includePrePost": "false"})
+        ts = res.get("timestamp") or []
+        q = (res.get("indicators", {}).get("quote") or [{}])[0]
+        out = {}
+        for i, t in enumerate(ts):
+            c = (q.get("close") or [None] * len(ts))[i]
+            if c is not None:
+                out[datetime.fromtimestamp(t, NY).date().isoformat()] = c
+        return [{"date": d, "c": c} for d, c in sorted(out.items())]
+
+    def previous_data(self) -> dict | None:
+        import os
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        if "/" not in repo:
+            return None
+        owner, name = repo.split("/", 1)
+        try:
+            return http_json(f"https://{owner.lower()}.github.io/{name}/data/rotation.json?t={int(time.time())}",
+                             retries=2)
+        except Exception as ex:  # noqa: BLE001
+            log(f"previous data unavailable: {ex}")
+            return None
+
     def bybit(self) -> set[str]:
         symbols, cursor = set(), ""
         for _ in range(10):
@@ -249,6 +302,36 @@ class MockFetcher(LiveFetcher):
 
     def bybit(self):
         raise RuntimeError("mock: Bybit offline")
+
+    def tv_universe(self):
+        rnd_ = random.Random(7)
+        inds = ["Semiconductors", "Packaged Software", "Regional Banks", "Major Banks", "Biotechnology",
+                "Pharmaceuticals: Major", "Medical Specialties", "Internet Retail", "Restaurants",
+                "Aerospace & Defense", "Airlines", "Railroads", "Oil & Gas Production", "Contract Drilling",
+                "Electric Utilities", "Real Estate Investment Trusts", "Steel", "Precious Metals",
+                "Food: Major Diversified", "Internet Software/Services", "Chemicals: Specialty"]
+        out = []
+        for i in range(900):
+            c = rnd_.uniform(10, 500)
+            out.append({"name": f"S{i:03d}", "industry": inds[i % len(inds)], "sector": "x", "close": c,
+                        "SMA20": c * rnd_.uniform(0.9, 1.1), "SMA50": c * rnd_.uniform(0.88, 1.12),
+                        "SMA200": c * rnd_.uniform(0.8, 1.2)})
+        return out
+
+    def tv_sp500(self):
+        return {f"S{i:03d}" for i in range(0, 900, 2)}
+
+    def ssga_holdings(self, etf):
+        if etf in ("XLRE", "XTL"):
+            raise RuntimeError("mock: SSGA offline")
+        r = random.Random(etf)
+        return sorted(r.sample([f"S{i:03d}" for i in range(900)], 40))
+
+    def daily_long(self, sym):
+        return [{"date": b["date"], "c": b["c"]} for b in self.daily(sym)]
+
+    def previous_data(self):
+        return None
 
 
 # ---------------------------------------------------------------- math helpers
@@ -481,6 +564,287 @@ def attach_leaders(items: list[dict], cfg_main: list[dict], stock_daily: dict, s
         x["leaders"] = lst
         x["_leaderClose"] = {t: metrics[t]["_close"] for t in by_t.get(x["ticker"], {}).get("leaders", []) if t in metrics}
 
+
+# ---------------------------------------------------------------- sector breadth
+# % of an ETF's member stocks closing above MA20 / MA50 / MA200 (TradingView scanner, live).
+# Members: the fund's own daily holdings file for State Street SPDR ETFs; for other ETFs a proxy
+# = US stocks (market cap >= $300M) whose TradingView industry matches the keywords below.
+SSGA_HOLDINGS = ("https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/"
+                 "etfs/us/holdings-daily-us-en-{t}.xlsx")
+SSGA_ETFS = {"XLK", "XLF", "XLV", "XLY", "XLC", "XLI", "XLE", "XLP", "XLU", "XLRE", "XLB",
+             "KRE", "XBI", "XAR", "XOP", "XME", "XTL", "XTN"}
+# Fallback for the 11 SPDR sectors (S&P 500 members only), first match wins, in this order.
+MAIN_KEYS = [
+    ("XLRE", ["real estate"]),
+    ("XLU", ["electric utilities", "gas distributors", "water utilities", "alternative power"]),
+    ("XLE", ["oil", "contract drilling", "coal"]),
+    ("XLV", ["pharmaceutical", "biotechnology", "medical", "managed health", "hospital",
+             "services to the health"]),
+    ("XLF", ["bank", "investment manager", "insurance", "finance/rental", "financial conglomerate",
+             "data processing", "investment trusts/mutual"]),
+    ("XLC", ["internet software", "telecommunications", "cable/satellite", "movies", "advertising",
+             "publishing", "broadcasting"]),
+    ("XLP", ["food", "beverages", "household/personal", "tobacco", "discount stores", "drugstore"]),
+    ("XLK", ["semiconductor", "packaged software", "information technology services", "computer",
+             "electronic components", "electronic equipment", "electronic production",
+             "telecommunications equipment"]),
+    ("XLY", ["retail", "specialty stores", "department stores", "restaurants", "hotels", "casinos",
+             "motor vehicles", "automotive", "homebuilding", "recreational", "apparel",
+             "home improvement", "electronics/appliance", "consumer services", "home furnishings"]),
+    ("XLB", ["chemicals", "steel", "aluminum", "precious metals", "other metals", "containers",
+             "construction materials", "forest products", "pulp", "industrial specialties"]),
+    ("XLI", ["aerospace", "airlines", "air freight", "railroads", "trucking", "machinery",
+             "electrical products", "building products", "engineering", "industrial conglomerates",
+             "environmental services", "commercial services", "personnel services", "marine shipping",
+             "office equipment", "other transportation", "metal fabrication"]),
+]
+SUB_KEYS = {
+    "SMH": ["semiconductor"], "SOXX": ["semiconductor"],
+    "DRAM": ["semiconductor", "computer peripherals"],
+    "VGT": ["semiconductor", "packaged software", "information technology services", "computer",
+            "electronic components", "electronic equipment", "telecommunications equipment"],
+    "IGV": ["packaged software"],
+    "SKYY": ["packaged software", "internet software", "data processing", "information technology services"],
+    "CLOU": ["packaged software", "internet software", "data processing"],
+    "PNQI": ["internet software", "internet retail"],
+    "CIBR": ["packaged software"], "HACK": ["packaged software"], "BUG": ["packaged software"],
+    "IYZ": ["telecommunications", "cable/satellite"],
+    "IAT": ["regional bank"],
+    "IYG": ["bank", "investment manager", "finance/rental", "financial conglomerate"],
+    "IAI": ["investment bank", "investment manager"],
+    "IPAY": ["data processing", "finance/rental"],
+    "IBB": ["biotechnology"], "PJP": ["pharmaceutical"],
+    "IHI": ["medical specialties"], "MDEV": ["medical specialties"],
+    "IHF": ["managed health", "hospital", "medical/nursing", "services to the health", "medical distributors"],
+    "IYC": ["retail", "specialty stores", "department stores", "restaurants", "hotels", "casinos",
+            "apparel", "home improvement", "consumer services", "movies"],
+    "ONLN": ["internet retail"],
+    "PEJ": ["hotels", "restaurants", "casinos", "movies", "consumer services"],
+    "KXI": ["food", "beverages", "household/personal", "tobacco"],
+    "PBJ": ["food", "beverages"],
+    "SHLD": ["aerospace"],
+    "VIS": ["aerospace", "airlines", "air freight", "railroads", "trucking", "machinery",
+            "electrical products", "building products", "engineering", "industrial conglomerates",
+            "environmental services", "commercial services"],
+    "IYT": ["airlines", "air freight", "railroads", "trucking", "marine shipping", "other transportation"],
+    "JETS": ["airlines"],
+    "OIH": ["contract drilling", "oilfield services"],
+    "ICLN": ["alternative power"], "TAN": ["alternative power"],
+    "IDU": ["electric utilities", "gas distributors", "water utilities"],
+    "IYR": ["real estate investment trusts"], "VNQ": ["real estate investment trusts"],
+    "SLX": ["steel"], "GDX": ["precious metals"],
+}
+BREADTH_MIN_MEMBERS = 5
+BREADTH_KEEP_DAYS = 30
+SEED_SESSIONS = 25
+SEED_BUDGET_S = 240
+
+
+def read_xlsx_rows(blob: bytes) -> list[list[str]]:
+    """Minimal .xlsx reader (first sheet, cell text only) using the standard library."""
+    import io
+    import re
+    import zipfile
+    import xml.etree.ElementTree as ET
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+            shared.append("".join(t.text or "" for t in si.iter(f"{{{ns['m']}}}t")))
+    sheet = sorted(n for n in z.namelist() if n.startswith("xl/worksheets/sheet"))[0]
+    rows = []
+    for r in ET.fromstring(z.read(sheet)).iter(f"{{{ns['m']}}}row"):
+        vals = {}
+        for c in r.findall("m:c", ns):
+            col = re.match(r"[A-Z]+", c.get("r", "A")).group(0)
+            idx = 0
+            for ch in col:
+                idx = idx * 26 + ord(ch) - 64
+            v = c.find("m:v", ns)
+            if c.get("t") == "inlineStr":
+                txt = "".join(t.text or "" for t in c.iter(f"{{{ns['m']}}}t"))
+            elif v is None:
+                txt = ""
+            elif c.get("t") == "s":
+                txt = shared[int(v.text)]
+            else:
+                txt = v.text or ""
+            vals[idx - 1] = txt
+        if vals:
+            rows.append([vals.get(i, "") for i in range(max(vals) + 1)])
+    return rows
+
+
+def holdings_from_rows(rows: list[list[str]]) -> list[str]:
+    import re
+    head = next((i for i, r in enumerate(rows) if any(str(c).strip().lower() == "ticker" for c in r)), None)
+    if head is None:
+        return []
+    col = [str(c).strip().lower() for c in rows[head]].index("ticker")
+    out = []
+    for r in rows[head + 1:]:
+        t = str(r[col]).strip().upper() if col < len(r) else ""
+        if not t and out:
+            break
+        t = t.replace(" ", ".").replace("/", ".")
+        if re.fullmatch(r"[A-Z]{1,5}(\.[A-Z])?", t):
+            out.append(t)
+    return out
+
+
+def above(close, ma) -> bool | None:
+    if not isinstance(close, (int, float)) or not isinstance(ma, (int, float)) or ma <= 0:
+        return None
+    return close > ma
+
+
+def breadth_of(members: list[dict]) -> dict | None:
+    if len(members) < BREADTH_MIN_MEMBERS:
+        return None
+    out = {"n": len(members)}
+    for k in ("ma20", "ma50", "ma200"):
+        flags = [m[k] for m in members if m[k] is not None]
+        out[k] = rnd(100.0 * sum(flags) / len(flags), 1) if len(flags) >= BREADTH_MIN_MEMBERS else None
+    return out
+
+
+def resolve_members(groups: dict, universe: dict, sp500: set, holdings: dict) -> dict:
+    """ETF ticker -> (list of member names, source)."""
+    out = {}
+    main_fb = {t: [] for t, _ in MAIN_KEYS}
+    for name in sp500:
+        ind = (universe.get(name) or {}).get("industry", "").lower()
+        for t, keys in MAIN_KEYS:
+            if any(k in ind for k in keys):
+                main_fb[t].append(name)
+                break
+    for gname, entries in groups.items():
+        for e in entries:
+            t = e["ticker"]
+            h = [s for s in holdings.get(t) or [] if s in universe]
+            if len(h) >= BREADTH_MIN_MEMBERS:
+                out[t] = (h, "holdings")
+            elif t in main_fb and main_fb[t]:
+                out[t] = (main_fb[t], "industry")
+            elif SUB_KEYS.get(t):
+                keys = SUB_KEYS[t]
+                out[t] = ([s for s, u in universe.items() if any(k in u["industry"].lower() for k in keys)],
+                          "industry")
+    return out
+
+
+def compute_breadth(fetcher, groups: dict, result: dict, today: str, now: datetime, safe) -> dict:
+    """Attach x['breadth'] to every ETF row; return the updated breadth history."""
+    t0 = time.time()
+    meta = {"source": "TradingView scanner (MA20/50/200) · holdings SPDR (SSGA) · proxy theo ngành",
+            "holdings": 0, "industry": 0, "none": 0}
+    try:
+        uni_rows = fetcher.tv_universe()
+        sp500 = fetcher.tv_sp500()
+    except Exception as ex:  # noqa: BLE001
+        ERRORS.append(f"breadth universe: {ex}")
+        return {"meta": meta, "history": {}}
+    universe = {}
+    for r in uni_rows:
+        universe[r["name"]] = {"industry": r.get("industry") or "", "sector": r.get("sector") or "",
+                               "ma20": above(r.get("close"), r.get("SMA20")),
+                               "ma50": above(r.get("close"), r.get("SMA50")),
+                               "ma200": above(r.get("close"), r.get("SMA200"))}
+    inds = {}
+    for u in universe.values():
+        inds[u["industry"]] = inds.get(u["industry"], 0) + 1
+    log(f"breadth: universe={len(universe)} sp500={len(sp500)} industries={len(inds)}")
+    log("breadth industries: " + " | ".join(f"{k}:{v}" for k, v in sorted(inds.items())))
+
+    all_t = [e["ticker"] for g in groups.values() for e in g if e["ticker"] in SSGA_ETFS]
+    with ThreadPoolExecutor(6) as pool:
+        holdings = dict(zip(all_t, pool.map(lambda t: safe(fetcher.ssga_holdings, t), all_t)))
+    members = resolve_members(groups, universe, sp500, holdings)
+
+    prev = fetcher.previous_data() or {}
+    hist = {d: dict(v) for d, v in (prev.get("breadthHistory") or {}).items()}
+    hist[today] = {}
+    for items in result.values():
+        for x in items:
+            names, src = members.get(x["ticker"], ([], None))
+            b = breadth_of([universe[n] for n in names if n in universe])
+            if b:
+                b["src"] = src
+                meta[src] += 1
+                if b["ma50"] is not None:
+                    hist[today][x["ticker"]] = b["ma50"]
+            else:
+                meta["none"] += 1
+            x["breadth"] = b
+
+    # one-time seed of past sessions (MA50 only) so Δ5 / Δ20 work from day one
+    past = sorted(d for d in hist if d < today)
+    if len(past) < 21:
+        try:
+            seed = seed_breadth(fetcher, members, today, t0, safe)
+            for d, row in seed.items():
+                hist.setdefault(d, {})
+                for k, v in row.items():
+                    hist[d].setdefault(k, v)
+            log(f"breadth seed: {len(seed)} sessions")
+        except Exception as ex:  # noqa: BLE001
+            ERRORS.append(f"breadth seed: {ex}")
+
+    dates = sorted(hist)[-BREADTH_KEEP_DAYS:]
+    hist = {d: hist[d] for d in dates}
+    for items in result.values():
+        for x in items:
+            b = x.get("breadth")
+            if not b or b["ma50"] is None:
+                continue
+            seq = [hist[d].get(x["ticker"]) for d in dates]
+            for k, lag in (("ma50chg5", 5), ("ma50chg20", 20)):
+                ago = seq[-1 - lag] if len(seq) > lag else None
+                b[k] = rnd(b["ma50"] - ago, 1) if isinstance(ago, (int, float)) else None
+    meta["sessions"] = len(dates)
+    log(f"breadth done in {time.time() - t0:.1f}s {meta}")
+    return {"meta": meta, "history": hist}
+
+
+def seed_breadth(fetcher, members: dict, today: str, t0: float, safe) -> dict:
+    names = sorted({n for ns, _ in members.values() for n in ns})
+    deadline = t0 + SEED_BUDGET_S
+    closes = {}
+
+    def get(n):
+        if time.time() > deadline:
+            return None
+        return safe(fetcher.daily_long, yahoo_sym(n))
+
+    with ThreadPoolExecutor(16) as pool:
+        for n, bars in zip(names, pool.map(get, names)):
+            if bars:
+                closes[n] = {b["date"]: b["c"] for b in bars}
+    if len(closes) < 0.8 * len(names):
+        raise RuntimeError(f"only {len(closes)}/{len(names)} stocks fetched in time")
+    all_dates = sorted({d for c in closes.values() for d in c if d < today})[-SEED_SESSIONS:]
+    flags = {}  # stock -> {date: above MA50}
+    for n, c in closes.items():
+        ds = sorted(c)
+        vals = [c[d] for d in ds]
+        idx = {d: i for i, d in enumerate(ds)}
+        f = {}
+        for d in all_dates:
+            i = idx.get(d)
+            if i is not None and i >= 49:
+                f[d] = vals[i] > sum(vals[i - 49:i + 1]) / 50
+        flags[n] = f
+    out = {}
+    for d in all_dates:
+        row = {}
+        for t, (ns, _) in members.items():
+            fl = [flags[n][d] for n in ns if n in flags and d in flags[n]]
+            if len(fl) >= BREADTH_MIN_MEMBERS:
+                row[t] = rnd(100.0 * sum(fl) / len(fl), 1)
+        out[d] = row
+    return out
+
 # ---------------------------------------------------------------- pre-market
 def session_state(now: datetime, spy_last_date: str) -> str:
     if now.weekday() >= 5:
@@ -594,6 +958,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         stock_daily = {k: ([b for b in v if b["date"] < today] if v else v) for k, v in stock_daily.items()}
     attach_leaders(result["main"], groups["main"], stock_daily, spy, bybit_stock)
 
+    breadth = compute_breadth(fetcher, groups, result, spy[-1]["date"], now, safe)
+
     spy_c = [b["adj"] for b in spy]
     benchmark = {"ticker": bench, "price": rnd(spy[-1]["c"]),
                  "perfD": rnd(pct(spy_c[-1], spy_c[-2])), "perf3D": rnd(pct(spy_c[-1], spy_c[-4])),
@@ -663,6 +1029,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         "sub": result["sub"],
         "dailyRotations": rot.get("main", []),
         "subDailyRotations": rot.get("sub", []),
+        "breadthMeta": breadth["meta"],
+        "breadthHistory": breadth["history"],
         "errors": ERRORS[:50],
     }
 
