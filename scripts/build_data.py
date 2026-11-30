@@ -217,12 +217,17 @@ class LiveFetcher:
         if "/" not in repo:
             return None
         owner, name = repo.split("/", 1)
-        try:
-            return http_json(f"https://{owner.lower()}.github.io/{name}/data/rotation.json?t={int(time.time())}",
-                             retries=2)
-        except Exception as ex:  # noqa: BLE001
-            log(f"previous data unavailable: {ex}")
-            return None
+        best = None
+        for url in (f"https://raw.githubusercontent.com/{repo}/live-data/rotation.json?t={int(time.time())}",
+                    f"https://{owner.lower()}.github.io/{name}/data/rotation.json?t={int(time.time())}"):
+            try:
+                j = http_json(url, retries=2)
+            except Exception as ex:  # noqa: BLE001
+                log(f"previous data unavailable from {url.split('?')[0]}: {ex}")
+                continue
+            if best is None or str(j.get("updatedAt", "")) > str(best.get("updatedAt", "")):
+                best = j
+        return best
 
     def bybit(self) -> set[str]:
         symbols, cursor = set(), ""

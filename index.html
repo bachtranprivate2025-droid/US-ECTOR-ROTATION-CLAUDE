@@ -318,6 +318,16 @@ footer ul{margin:6px 0 0 18px;padding:0}
 (() => {
 "use strict";
 const DATA_URL = "data/rotation.json";
+// Live copy rebuilt every ~2 min during the session by the "Live data loop" workflow (branch live-data).
+const LIVE_URL = (() => {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split("/").filter(Boolean)[0];
+  return m && repo ? `https://raw.githubusercontent.com/${m[1]}/${repo}/live-data/rotation.json` : null;
+})();
+async function fetchJson(url) {
+  const r = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
 const PAGE = 6;
 const COLORS_D = ["#e6b07a", "#6aaee8", "#5fcf8f", "#b99ae6", "#e88aa3", "#d9d9d9"];
 const COLORS_L = ["#c0661a", "#1f6fc4", "#178a4a", "#7c4fc9", "#c2416b", "#55555c"];
@@ -818,9 +828,10 @@ function renderAll() {
 // ---------- data
 async function load(manual) {
   try {
-    const r = await fetch(`${DATA_URL}?t=${Date.now()}`, { cache: "no-store" });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    S.data = await r.json(); S.loadedAt = new Date(); S.error = null;
+    const got = (await Promise.allSettled([fetchJson(DATA_URL), LIVE_URL ? fetchJson(LIVE_URL) : Promise.reject()]))
+      .filter((x) => x.status === "fulfilled" && x.value && x.value.updatedAt).map((x) => x.value);
+    if (!got.length) throw new Error("no data");
+    S.data = got.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]; S.loadedAt = new Date(); S.error = null;
     if (!BY.stock || Date.now() - BY.at > BYBIT_TTL) await loadBybit(manual);
     applyBybit();
     renderAll();
