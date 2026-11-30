@@ -85,6 +85,8 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .pager button:disabled{opacity:.35;cursor:default}
 
 /* leader map */
+.live-btn{font-weight:600;border-color:var(--green);color:var(--green)}
+.live-btn[disabled]{opacity:.6;cursor:wait}
 .segs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .lmapwrap{overflow-x:auto;margin-top:12px;padding-bottom:4px}
 .lmap{display:grid;grid-template-columns:repeat(var(--n,11),minmax(96px,1fr));gap:8px;align-items:end;min-width:calc(var(--n,11) * 104px)}
@@ -230,6 +232,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
     </div>
     <div class="status">
       <div class="seg" id="themeSeg"><button data-theme="dark">🌙 Tối</button><button data-theme="light">☀️ Sáng</button></div>
+      <button class="btn live-btn" id="liveBtn" title="Lấy ngay bản dữ liệu mới nhất (build ~2 phút/lần trong phiên)">⟳ Cập nhật live</button>
       <span id="badge" class="badge"><span class="dot"></span><span>Đang kết nối dữ liệu…</span></span>
       <div id="meta" class="meta"></div>
     </div>
@@ -323,6 +326,15 @@ const LIVE_URL = (() => {
   const m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split("/").filter(Boolean)[0];
   return m && repo ? `https://raw.githubusercontent.com/${m[1]}/${repo}/live-data/rotation.json` : null;
 })();
+// GitHub API copy of the same file: not CDN-cached (raw.githubusercontent.com can lag ~5 min).
+// Unauthenticated limit is 60 requests/hour per IP, so it is used only for the manual button.
+const LIVE_API = LIVE_URL ? LIVE_URL.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/live-data\/rotation\.json$/,
+  "https://api.github.com/repos/$1/$2/contents/rotation.json?ref=live-data") : null;
+async function fetchApi() {
+  const r = await fetch(`${LIVE_API}&t=${Date.now()}`, { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
 async function fetchJson(url) {
   const r = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -828,7 +840,8 @@ function renderAll() {
 // ---------- data
 async function load(manual) {
   try {
-    const got = (await Promise.allSettled([fetchJson(DATA_URL), LIVE_URL ? fetchJson(LIVE_URL) : Promise.reject()]))
+    const got = (await Promise.allSettled([fetchJson(DATA_URL), LIVE_URL ? fetchJson(LIVE_URL) : Promise.reject(),
+      manual && LIVE_API ? fetchApi() : Promise.reject()]))
       .filter((x) => x.status === "fulfilled" && x.value && x.value.updatedAt).map((x) => x.value);
     if (!got.length) throw new Error("no data");
     S.data = got.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]; S.loadedAt = new Date(); S.error = null;
@@ -880,6 +893,14 @@ function applyTheme(t) {
 $("themeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) applyTheme(b.dataset.theme); });
 document.querySelectorAll("#themeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.theme === (document.documentElement.dataset.theme || "dark")));
 $("refresh").addEventListener("click", () => load(true));
+$("liveBtn").addEventListener("click", async () => {
+  const b = $("liveBtn"); b.disabled = true; b.textContent = "⟳ Đang lấy…";
+  await load(true);
+  const d = S.data, t = d && Date.parse(d.updatedAt);
+  const age = t ? Math.max(0, Math.round((Date.now() - t) / 60000)) : null;
+  b.textContent = age == null ? "⟳ Cập nhật live" : `⟳ Cập nhật live · ${age < 1 ? "vừa xong" : age + " phút trước"}`;
+  b.disabled = false;
+});
 function toggleFs(on) {
   const el = $("tablecard");
   el.classList.toggle("fs", on);
