@@ -85,6 +85,7 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .pager button:disabled{opacity:.35;cursor:default}
 
 /* leader map */
+.segs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .lmapwrap{overflow-x:auto;margin-top:12px;padding-bottom:4px}
 .lmap{display:grid;grid-template-columns:repeat(var(--n,11),minmax(96px,1fr));gap:8px;align-items:end;min-width:calc(var(--n,11) * 104px)}
 .lcol{display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
@@ -267,7 +268,10 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <section class="panel" id="leadPanel">
     <div class="ph">
       <div><h2>Bản đồ mã mạnh nhất trong ngành mạnh nhất</h2><div class="sub" id="leadSub">Main sectors · trái → phải: ngành mạnh → yếu (theo hạng bảng) · trong cột: leader RS nhanh 1D ở trên cùng</div></div>
+      <div class="segs">
+      <div class="seg" id="leadGroup"><button data-g="main">11 Sector</button><button data-g="sub12">Sub top 12</button><button data-g="sub">Sub tất cả</button></div>
       <div class="seg" id="leadMode"><button data-m="multi">RS đa khung</button><button data-m="rs">RS nhanh 1D</button><button data-m="perf">Biến động giá</button></div>
+      </div>
     </div>
     <div class="lmapwrap"><div class="lmap" id="leadMap"></div></div>
     <div class="rule" id="leadNote"></div>
@@ -329,7 +333,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 };
 const S = { data: null, mode: store.get("rot.mode", "auto"), tab: store.get("rot.tab", "main"),
-            sortKey: null, sortDir: -1, page: 0, leadMode: store.get("rot.lead", "multi"), chart: null, loadedAt: null, error: null };
+            sortKey: null, sortDir: -1, page: 0, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -696,36 +700,45 @@ function renderFooter() {
 // ---------- leader map (kiểu Finbox)
 const LEAD_COLORS = { XLK: "#1f4f8a", XLF: "#2b6f5e", XLV: "#7a2f4f", XLY: "#8a5a1f", XLC: "#5a3f8a", XLI: "#4f5a66",
   XLP: "#2f6f8a", XLE: "#7a3a1f", XLU: "#6f6f1f", XLRE: "#3f6f2f", XLB: "#6f4f3a" };
-const LEAD_MIN = 60, LEAD_MAX = 5;
+const LEAD_MIN = 60, LEAD_MAX = 5, SUB_TOP = 12;
+const SUB_PARENT = { SMH: "XLK", SOXX: "XLK", DRAM: "XLK", VGT: "XLK", IGV: "XLK", SKYY: "XLK", CLOU: "XLK", CIBR: "XLK", HACK: "XLK", BUG: "XLK",
+  PNQI: "XLC", IYZ: "XLC", XTL: "XLC", KRE: "XLF", IAT: "XLF", IYG: "XLF", IAI: "XLF", IPAY: "XLF", HYG: "XLF",
+  XBI: "XLV", IBB: "XLV", PJP: "XLV", IHI: "XLV", MDEV: "XLV", IHF: "XLV", IYC: "XLY", ONLN: "XLY", PEJ: "XLY", KXI: "XLP", PBJ: "XLP",
+  XAR: "XLI", SHLD: "XLI", VIS: "XLI", IYT: "XLI", XTN: "XLI", JETS: "XLI", XOP: "XLE", OIH: "XLE", URNM: "XLE",
+  ICLN: "XLU", TAN: "XLU", IDU: "XLU", IYR: "XLRE", VNQ: "XLRE", XME: "XLB", SLX: "XLB", GDX: "XLB", LIT: "XLB" };
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 function renderLeaders() {
   const d = S.data; if (!d) return;
-  const pre = preView(), m = S.leadMode;
+  const pre = preView(), m = S.leadMode, g = S.leadGroup;
+  const isSub = g !== "main", rows = (isSub ? d.sub : d.main) || [];
   document.querySelectorAll("#leadMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  document.querySelectorAll("#leadGroup button").forEach((b) => b.classList.toggle("on", b.dataset.g === g));
+  $("leadSub").textContent = `${isSub ? (g === "sub12" ? `Sub-sector · top ${SUB_TOP} nhóm` : "Sub-sector · 48 nhóm") : "Main sectors"} · trái → phải: mạnh → yếu (theo hạng bảng) · trong cột: ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên`;
   const lp = (r) => (pre ? (r.pre || {}).perf : r.perfD);
   const lrt = (r) => (pre ? (r.pre || {}).rating : r.rating);
   const lrs = (r) => (pre ? (r.pre || {}).rs : r.rsD);
   const secRs = (x) => (pre ? preOf(x).rs : x.rsD);
   const byNum = (f) => (a, b) => (isNum(f(b)) ? f(b) : -1e9) - (isNum(f(a)) ? f(a) : -1e9);
   // RS đa khung: percentile 1–99 của điểm (0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M) trên toàn bộ leader
-  const pool = (d.main || []).flatMap((x) => x.leaders || []).filter((r) => isNum(r.score)).sort((a, b) => a.score - b.score);
+  const pool = rows.flatMap((x) => x.leaders || []).filter((r) => isNum(r.score)).sort((a, b) => a.score - b.score);
   const mRate = new Map(pool.map((r, i) => [r, pool.length > 1 ? Math.round(1 + 98 * i / (pool.length - 1)) : 50]));
   const rt = (r) => (m === "multi" ? mRate.get(r) : lrt(r));
   const rsv = (r) => (m === "multi" ? r.score : lrs(r));
-  const secs = (d.main || []).filter((x) => Array.isArray(x.leaders) && x.leaders.length).map((x) => {
+  let secs = rows.filter((x) => Array.isArray(x.leaders) && x.leaders.length).map((x) => {
     let st;
     if (m === "perf") st = x.leaders.slice().sort(byNum(lp)).slice(0, LEAD_MAX);
     else if (m === "multi") st = x.leaders.slice().sort(byNum(rt)).slice(0, LEAD_MAX);
     else { const all = x.leaders.slice().sort(byNum(lrt)); st = all.filter((r) => lrt(r) >= LEAD_MIN).slice(0, LEAD_MAX); if (!st.length) st = all.slice(0, 1); }
     return { x, st, key: m === "perf" ? todayPerf(x, pre) : x.score };
   }).sort((a, b) => (isNum(b.key) ? b.key : -1e9) - (isNum(a.key) ? a.key : -1e9));
+  if (g === "sub12") secs = secs.slice(0, SUB_TOP);
   if (!secs.length) { $("leadMap").innerHTML = `<div class="lempty">Chưa có dữ liệu leader — đợi lần cập nhật kế tiếp.</div>`; return; }
   $("leadMap").style.setProperty("--n", secs.length);
   $("leadMap").innerHTML = secs.map(({ x, st, key }) => {
-    const base = LEAD_COLORS[x.ticker] || "#444";
+    const base = LEAD_COLORS[x.ticker] || LEAD_COLORS[SUB_PARENT[x.ticker]] || "#444";
     const head = m === "perf"
       ? `<div class="lhead ${cls(key)}">${fp(key)}<small>${pre ? "pre-market" : "hôm nay"}</small></div>`
       : `<div class="lhead ${cls(key)}">#${x.rank ?? "–"} · ${fn(key)}<small>${isNum(x.strength) ? x.strength + "/5 · " : ""}RS 1D ${fp(secRs(x), 1)}</small></div>`;
@@ -733,15 +746,16 @@ function renderLeaders() {
       const v = lp(r);
       const weak = m === "multi" && !(rt(r) >= LEAD_MIN);
       return `<a class="lb${weak ? " weak" : ""}" style="background:${shade(base, i * 0.075)}" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.t)}" target="_blank" rel="noopener" title="${esc(r.t)}${r.bybit ? " · Bybit " + esc(r.bybit) : ""} · 1W ${fp(r.perfW)} · 1M ${fp(r.perfM)}">` +
-        `${r.bybit ? `<span class="by">BYBIT</span>` : ""}<b>${esc(r.t)}</b><span class="lp ${cls(v)}">${fp(v, 1)}</span><span class="lr">RS ${isNum(rt(r)) ? rt(r) : "–"} · ${m === "multi" ? "điểm " + fn(rsv(r), 1) : fp(lrs(r), 1)}</span></a>`;
+        `${r.bybit ? `<span class="by">BYBIT</span>` : ""}<b>${esc(r.t)}</b><span class="lp ${cls(v)}">${fp(v, 1)}</span><span class="lr">RS ${isNum(rt(r)) ? rt(r) : "–"} · ${m === "multi" ? fn(rsv(r), 1) : fp(lrs(r), 1)}</span></a>`;
     }).join("");
-    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${x.ticker}</b>${esc(x.name)}</div></div>`;
+    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${x.ticker}</b>${esc(x.name)}${isSub && SUB_PARENT[x.ticker] ? `<small> · ${SUB_PARENT[x.ticker]}</small>` : ""}</div></div>`;
   }).join("");
-  $("leadNote").innerHTML = (m === "perf"
+  const uni = isSub ? `~${pool.length || "130"} cổ phiếu đại diện của 48 ETF sub-sector (mỗi ETF 2–4 mã)` : "~110 mã top holdings của 11 ETF ngành";
+  $("leadNote").innerHTML = (isSub ? `Sub-sector${g === "sub12" ? ` (${SUB_TOP} nhóm hạng cao nhất)` : ""}, màu theo ngành mẹ; RS Rating tính riêng trong rổ sub-sector. ` : "") + (m === "perf"
     ? `Biến động giá: ngành xếp theo Perf ${pre ? "pre-market" : "hôm nay"}, trong cột xếp theo % tăng giá (tối đa ${LEAD_MAX} mã).`
     : m === "multi"
-    ? `RS đa khung (cho swing): RS Rating 1–99 = thứ hạng phần trăm của điểm cổ phiếu = 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M so với SPY, cùng công thức với điểm ngành, trên ~110 mã top holdings của 11 ETF ngành (tính theo các phiên đã đóng cửa); số sau là điểm. Mỗi cột lấy ${LEAD_MAX} mã điểm cao nhất; ô mờ = RS dưới ${LEAD_MIN}.`
-    : `RS nhanh 1 ngày: RS Rating 1–99 = thứ hạng phần trăm của RS 1D (Perf ${pre ? "pre-market" : "hôm nay"} − SPY) trên ~110 mã top holdings của 11 ETF ngành; số sau là RS 1D. Ngành xếp theo đúng hạng ở bảng (điểm = 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M); mỗi cột lấy mã RS ≥ ${LEAD_MIN} (tối đa ${LEAD_MAX}, ít nhất 1 mã).`) +
+    ? `RS đa khung (cho swing): RS Rating 1–99 = thứ hạng phần trăm của điểm cổ phiếu = 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M so với SPY, cùng công thức với điểm ngành, trên ${uni} (tính theo các phiên đã đóng cửa); số sau là điểm. Mỗi cột lấy ${LEAD_MAX} mã điểm cao nhất; ô mờ = RS dưới ${LEAD_MIN}.`
+    : `RS nhanh 1 ngày: RS Rating 1–99 = thứ hạng phần trăm của RS 1D (Perf ${pre ? "pre-market" : "hôm nay"} − SPY) trên ${uni}; số sau là RS 1D. ${isSub ? "Nhóm" : "Ngành"} xếp theo đúng hạng ở bảng (điểm = 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M); mỗi cột lấy mã RS ≥ ${LEAD_MIN} (tối đa ${LEAD_MAX}, ít nhất 1 mã).`) +
     ` <span class="by" style="position:static;display:inline-block;background:#f7a600;color:#111;font-size:9px;font-weight:800;padding:0 3px;border-radius:2px">BYBIT</span> = có Stock Perp trên Bybit (rê chuột để xem mã).`;
 }
 // ---------- Bybit perp list: lấy live từ trình duyệt (GitHub Actions bị Bybit chặn), cache trong ngày
@@ -838,6 +852,10 @@ $("tablecard").addEventListener("click", (e) => {
   const curKey = S.sortKey || "rank";
   if (curKey === k) S.sortDir = -S.sortDir; else { S.sortKey = k; S.sortDir = -1; }
   S.sortKey = k; renderTable();
+});
+$("leadGroup").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.leadGroup = b.dataset.g; store.set("rot.leadg", S.leadGroup); renderLeaders();
 });
 $("leadMode").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;

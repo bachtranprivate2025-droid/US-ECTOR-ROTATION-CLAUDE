@@ -949,14 +949,19 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         rank_group(items)
         result[gname] = items
 
-    # ---- sector leader map (main sectors only)
-    leader_t = sorted({t for e in groups["main"] for t in e.get("leaders", [])})
+    # ---- leader map (main sectors: top holdings; sub-sectors: their representative stocks)
+    main_lt = {t for e in groups["main"] for t in e.get("leaders", [])}
+    sub_cfg = [dict(e, leaders=e.get("stocks") or []) for e in groups["sub"]]
+    sub_lt = {t for e in sub_cfg for t in e["leaders"]}
+    leader_t = sorted(main_lt | sub_lt)
     with ThreadPoolExecutor(8) as pool:
         stock_daily = dict(zip(leader_t, pool.map(lambda t: safe(fetcher.daily, yahoo_sym(t)), leader_t)))
     if now.hour * 60 + now.minute < 570:
         today = now.date().isoformat()
         stock_daily = {k: ([b for b in v if b["date"] < today] if v else v) for k, v in stock_daily.items()}
-    attach_leaders(result["main"], groups["main"], stock_daily, spy, bybit_stock)
+    # RS Rating is a percentile within each group's own stock pool (main ≈110 leaders, sub ≈130 stocks)
+    attach_leaders(result["main"], groups["main"], {t: v for t, v in stock_daily.items() if t in main_lt}, spy, bybit_stock)
+    attach_leaders(result["sub"], sub_cfg, {t: v for t, v in stock_daily.items() if t in sub_lt}, spy, bybit_stock)
 
     breadth = compute_breadth(fetcher, groups, result, spy[-1]["date"], now, safe)
 
@@ -995,14 +1000,15 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
             pre_block["rotations"][gname] = pick
         with ThreadPoolExecutor(8) as pool:
             s_intr = dict(zip(leader_t, pool.map(lambda t: safe(fetcher.intraday, yahoo_sym(t)), leader_t)))
-        for x in result["main"]:
+        for x in result["main"] + result["sub"]:
             closes = x.get("_leaderClose", {})
             for r in x.get("leaders", []):
                 q = pre_quote(s_intr.get(r["t"]) or [], closes.get(r["t"]), now, None, None)
                 spy_pre = bq["perf"]
                 rs = rnd(q["perf"] - spy_pre) if q["perf"] is not None and spy_pre is not None else None
                 r["pre"] = {"perf": q["perf"], "rs": rs, "status": q["status"]}
-        set_rating([r["pre"] for x in result["main"] for r in x.get("leaders", [])], "rs", "rating")
+        for gname in ("main", "sub"):
+            set_rating([r["pre"] for x in result[gname] for r in x.get("leaders", [])], "rs", "rating")
 
     rot = {g: daily_rotations(items) for g, items in result.items() if items}
 
