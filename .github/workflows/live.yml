@@ -11,6 +11,8 @@ on:
     - cron: "33 13 * * 1-5"
     - cron: "3 16 * * 1-5"
     - cron: "3 19 * * 1-5"
+    - cron: "33 14 * * 1-5"
+    - cron: "33 17 * * 1-5"
 
 permissions:
   contents: write

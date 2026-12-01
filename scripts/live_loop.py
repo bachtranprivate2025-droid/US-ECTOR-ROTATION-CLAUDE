@@ -56,7 +56,16 @@ def main() -> int:
     out = os.path.join(tempfile.gettempdir(), "live", "rotation.json")
     builds = fails = 0
     while time.time() - start < BUDGET:
-        if not in_session(datetime.now(NY)):
+        now = datetime.now(NY)
+        if not in_session(now):
+            # GitHub often fires the schedule early/late: if today's session has not started yet,
+            # wait for it instead of exiting (otherwise nothing runs until the next cron fires).
+            open_at = now.replace(hour=OPEN.hour, minute=OPEN.minute, second=0, microsecond=0)
+            wait = (open_at - now).total_seconds()
+            if now.weekday() < 5 and 0 < wait < BUDGET - (time.time() - start) - 600:
+                print(f"waiting {wait / 60:.0f} min for the session to open", flush=True)
+                time.sleep(wait + 5)
+                continue
             print("outside session, stopping", flush=True)
             return 0
         t0 = time.time()
