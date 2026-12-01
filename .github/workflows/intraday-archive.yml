@@ -1,0 +1,56 @@
+name: Intraday archive
+
+# Stores finished sessions (1-minute bars, 04:00–16:00 ET) for intraday.html on the `intraday-data`
+# branch as one force-pushed commit (keeps the repo small; files older than 90 days are dropped).
+# Runs after the close, is also dispatched by the live loop when the session ends, and can be run by
+# hand with days=29 to backfill (Yahoo keeps 1-minute bars for ~30 days).
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Số ngày lịch nhìn lại (tối đa 29)"
+        default: "7"
+      force:
+        description: "Build lại cả những ngày đã có"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "40 21 * * 1-5"   # 16:40 EST / 17:40 EDT
+    - cron: "20 23 * * 1-5"   # backup
+
+permissions:
+  contents: write
+
+concurrency:
+  group: intraday-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Load current archive
+        run: |
+          mkdir -p arch
+          if git fetch -q --depth 1 origin intraday-data; then git archive FETCH_HEAD | tar -x -C arch; fi
+          ls arch | tail -5
+
+      - name: Build missing sessions (Yahoo 1-minute bars)
+        run: python scripts/build_intraday.py --archive arch --days "${{ inputs.days || '7' }}" ${{ inputs.force && '--force' || '' }}
+
+      - name: Publish intraday-data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd arch
+          git init -q -b intraday-data
+          git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "intraday archive $(date -u +%F)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:intraday-data

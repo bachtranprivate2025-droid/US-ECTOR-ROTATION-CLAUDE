@@ -9,6 +9,22 @@ Dashboard xoay vòng ngành Mỹ: 11 ETF sector chính + 48 ETF sub-section, có
 - Ngày BCTC của cổ phiếu đại diện (TradingView), mã perpetual Bybit (Stock / ETF)
 - Pre-market: Perf pre, RS pre cùng nến 5 phút với SPY, rotation tạm thời, điểm PRE trên chart
 
+## Trang Intraday (`intraday.html`)
+
+Bản đồ performance ngành **theo từng phút** trong phiên, chọn được ngày:
+
+- Line chart perf % hoặc RS vs SPY, gốc = đóng cửa hôm trước hoặc mở cửa 09:30, có/không pre-market, nến 1′/5′
+- Kéo chuột trên chart để chọn khung giờ (perf tính lại từ đầu khung), nút nhanh 30′ đầu / 1h đầu / Sáng / Chiều / 1h cuối
+- Bảng xếp hạng tại thời điểm rê chuột (15′ momentum, Δ hạng 30′), Replay cả phiên
+- Heatmap rotation 15′/30′/60′, thẻ rotation từng khung (ngưỡng ngày × √(phút/390)), lịch sử đổi ngôi #1
+
+Dữ liệu: `scripts/build_intraday.py` (Yahoo nến 1 phút, 04:00–16:00 ET).
+
+- Live: *Live data loop* build `intraday-live.json` cùng lúc với `rotation.json` (~2 phút/lần, nhánh `live-data`)
+- Ngày đã đóng cửa: workflow *Intraday archive* lưu `YYYY-MM-DD.json` + `index.json` vào nhánh `intraday-data` (giữ 90 ngày). Lần đầu chạy tay với `days = 29` để backfill ~1 tháng (Yahoo chỉ giữ nến 1 phút ~30 ngày).
+
+Chạy thử offline: `python scripts/build_intraday.py --mock --now 2026-12-01T13:47 --archive data/intraday --live data/intraday/live.json` rồi mở `http://localhost:8000/intraday.html`.
+
 ## Nguồn dữ liệu
 
 | Dữ liệu | Nguồn |

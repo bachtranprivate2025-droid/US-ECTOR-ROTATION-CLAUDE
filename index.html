@@ -232,6 +232,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
     </div>
     <div class="status">
       <div class="seg" id="themeSeg"><button data-theme="dark">🌙 Tối</button><button data-theme="light">☀️ Sáng</button></div>
+      <a class="btn" href="intraday.html" title="Bản đồ performance ngành theo từng phút trong phiên">📈 Intraday</a>
       <button class="btn live-btn" id="liveBtn" title="Lấy ngay bản dữ liệu mới nhất (build ~2 phút/lần trong phiên)">⟳ Cập nhật live</button>
       <span id="badge" class="badge"><span class="dot"></span><span>Đang kết nối dữ liệu…</span></span>
       <div id="meta" class="meta"></div>
@@ -260,7 +261,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance ngành</h2><div class="sub" id="chartSub">15 phiên chính</div></div>
-      <span class="pill acc" id="chartTag">MAIN SECTORS</span>
+      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="pill acc" id="chartTag">MAIN SECTORS</span></span>
     </div>
     <div class="legend" id="legend"></div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
