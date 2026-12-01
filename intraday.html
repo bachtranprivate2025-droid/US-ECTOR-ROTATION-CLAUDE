@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0b0c" />
+<meta name="description" content="Intraday US sector ETF rotation — 1-minute performance map by session" />
+<title>Intraday Sector Rotation</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("rot.theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<style>
+:root{
+  --bg:#0b0b0c; --panel:#121214; --panel2:#18181b; --line:#25252a; --line2:#34343a;
+  --text:#ececec; --muted:#a0a0a6; --dim:#6b6b72;
+  --accent:#e6b07a; --accent-d:#241b12; --accent-b:#5c4630; --hover:#17130f;
+  --green:#45c97c; --red:#ef6a6a; --amber:#ffd166; --blue:#4ea8ff;
+  --hm-mid:#232327; --hm-pos:#1f9d5a; --hm-neg:#d64545;
+  --chip:#1a1a1a; --mono:"JetBrains Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html[data-theme="light"]{
+  --bg:#f4f2ee; --panel:#ffffff; --panel2:#f6f4f0; --line:#e3ded6; --line2:#d3ccc1;
+  --text:#1c1c1f; --muted:#5f5f66; --dim:#8a8a91;
+  --accent:#a8631f; --accent-d:#fbefe2; --accent-b:#e2bd93; --hover:#fbf6ef;
+  --green:#138a4a; --red:#cc3b3b; --amber:#a86b00; --blue:#1f6fc4;
+  --hm-mid:#efedea; --hm-pos:#138a4a; --hm-neg:#cc3b3b;
+  --chip:#f1eee9; color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+.wrap{max-width:1500px;margin:0 auto;padding:20px 18px 40px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--green)} .neg{color:var(--red)} .flat{color:var(--muted)}
+small,.sub{color:var(--muted);font-size:12px}
+header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.kicker{color:var(--accent);font-size:11px;letter-spacing:.14em;font-weight:700;text-transform:uppercase}
+h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:var(--accent)}
+.lede{color:var(--muted);font-size:13px;margin:0}
+.status{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.srow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line2);background:var(--panel2);white-space:nowrap}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.badge.live{border-color:var(--accent-b);background:var(--accent-d);color:var(--accent)} .badge.live .dot{background:var(--accent);box-shadow:0 0 0 3px #e6b07a33;animation:pulse 1.6s infinite}
+.badge.done .dot{background:var(--blue)} .badge.warn{border-color:#6b2020;background:#2a0f0f;color:#ffb3b3} .badge.warn .dot{background:var(--red)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #e6b07a00}}
+.meta{color:var(--muted);font-size:12px;text-align:right}
+.btn{background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:4px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--accent-b);color:var(--accent)} .btn:disabled{opacity:.4;cursor:default}
+.btn.on{background:var(--accent-d);border-color:var(--accent-b);color:var(--accent)}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px;flex-wrap:wrap}
+.seg button{background:none;border:0;color:var(--muted);padding:5px 11px;border-radius:3px;font:inherit;font-size:12.5px;cursor:pointer;font-weight:600;white-space:nowrap}
+.seg button.on{background:var(--accent-d);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-b)}
+.seg button:disabled{opacity:.35;cursor:default}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 0}
+.tg{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.dnav{display:inline-flex;align-items:center;gap:4px}
+select{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:4px;padding:6px 8px;font:inherit;font-size:13px;font-weight:600}
+.scrub{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.scrub input{width:220px;accent-color:var(--accent)}
+.scrub .num{color:var(--muted);font-size:12px;min-width:44px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--accent-b);border-radius:4px;padding:12px 14px;min-width:0}
+.card .lbl{color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.card .val{font-size:19px;font-weight:700;margin:3px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin-top:12px;min-width:0}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.ph h2{margin:0;color:var(--accent);font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:800}
+.ph .sub{margin-top:2px}
+.pill{display:inline-block;padding:3px 9px;border-radius:3px;font-size:11px;font-weight:700;border:1px solid var(--line2);background:var(--chip);color:var(--muted);white-space:nowrap}
+.pill.ok{background:#0b2414;border-color:#1d6b3a;color:var(--green)} .pill.no{background:#2a0f0f;border-color:#6b2020;color:#ff8a8a}
+.pill.acc{background:var(--accent-d);border-color:var(--accent-b);color:var(--accent)}
+html[data-theme="light"] .pill.ok{background:#e3f5ea;border-color:#9fd3b3} html[data-theme="light"] .pill.no{background:#fbe7e7;border-color:#efb1b1;color:#b02a2a}
+.rule{color:var(--dim);font-size:11.5px;margin-top:8px}
+.legend{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--line2);border-radius:3px;background:var(--panel2);font-size:12px;font-weight:700;cursor:pointer;user-select:none}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chip .num{font-weight:600}
+.chip.spy i{border-radius:0;height:2px;width:14px;background:repeating-linear-gradient(90deg,var(--muted) 0 4px,transparent 4px 7px)}
+.chip:hover{border-color:var(--accent-b)}
+.legend .seg{margin-left:auto}
+.cgrid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px}
+.chartbox{position:relative;height:440px;min-width:0}
+.chartbox canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair;outline:none}
+.chartbox canvas:focus-visible{box-shadow:0 0 0 2px var(--accent-b)}
+.tip{position:absolute;pointer-events:none;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:7px 9px;font-size:12px;min-width:150px;box-shadow:0 6px 18px #0006;display:none;z-index:3}
+.tip b{display:block;color:var(--accent);font-size:11.5px;margin-bottom:3px}
+.tip .r{display:flex;align-items:center;gap:6px;justify-content:space-between;line-height:1.55}
+.tip .r span:first-child{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.tip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.rank{border:1px solid var(--line);border-radius:4px;overflow:hidden;display:flex;flex-direction:column;height:440px;min-width:0}
+.rank .rh{padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.rank .rh b{color:var(--accent)}
+.rank .sc{overflow:auto;flex:1}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:700;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:5px 6px;text-align:right;border-bottom:1px solid var(--line2);z-index:1}
+th:nth-child(2){text-align:left}
+td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td:nth-child(2){text-align:left}
+tbody tr{cursor:pointer} tbody tr:hover{background:var(--hover)}
+tr.hl td:nth-child(2) b{color:var(--accent)}
+td .tk{display:flex;align-items:center;gap:6px} td .tk i{width:8px;height:8px;border-radius:50%;flex:none;background:transparent;border:1px solid var(--line2)}
+td .tk small{display:block;font-size:10.5px;color:var(--dim);max-width:118px;overflow:hidden;text-overflow:ellipsis}
+td.rk{color:var(--dim)}
+.up{color:var(--green)} .dn{color:var(--red)}
+.hm{display:grid;gap:2px;margin-top:10px;font-family:var(--mono);font-size:10.5px}
+.hm .h{color:var(--dim);font-weight:700;text-align:center;padding:3px 0;cursor:pointer;border-radius:2px;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:10.5px}
+.hm .h:hover,.hm .h.cur{color:var(--accent);background:var(--accent-d)}
+.hm .n{display:flex;align-items:center;gap:6px;padding-right:6px;font-weight:700;white-space:nowrap;overflow:hidden;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:12px}
+.hm .n small{font-weight:500;font-size:10.5px;overflow:hidden;text-overflow:ellipsis}
+.hm .c{height:22px;display:flex;align-items:center;justify-content:center;border-radius:2px;color:var(--text);cursor:default;font-variant-numeric:tabular-nums}
+.hm .c:hover{outline:1px solid var(--text);outline-offset:-1px}
+.hm .c.win{box-shadow:inset 0 -2px 0 var(--accent)}
+.hm .d{height:22px;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;font-weight:700}
+.g2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.rots{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:10px}
+.rot{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:3px;padding:8px 10px;background:var(--panel2);cursor:pointer}
+.rot:hover{border-color:var(--accent-b)}
+.rot .t{color:var(--muted);font-family:var(--mono);font-size:12px;width:42px;flex:none}
+.rot .m{flex:1;min-width:0;font-size:12.5px;line-height:1.35}
+.rot .m b{font-weight:800}
+.rot .m small{font-family:var(--mono)}
+.lead{list-style:none;margin:10px 0 0;padding:0;max-height:330px;overflow:auto}
+.lead li{display:flex;gap:10px;align-items:baseline;padding:6px 2px;border-bottom:1px solid var(--line);font-size:12.5px;cursor:pointer}
+.lead li:hover{background:var(--hover)}
+.lead .t{font-family:var(--mono);color:var(--muted);width:42px;flex:none}
+.empty{color:var(--dim);font-size:12.5px;padding:24px 0;text-align:center}
+.tipbox{position:fixed;pointer-events:none;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:6px 9px;font-size:12px;display:none;z-index:9;box-shadow:0 6px 18px #0006}
+@media (max-width:1100px){.cgrid,.g2{grid-template-columns:1fr}.rank{height:auto;max-height:420px}.cards{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:640px){.chartbox{height:330px}h1{font-size:24px}.scrub{margin-left:0;width:100%}.scrub input{flex:1;width:auto}.status{align-items:flex-start}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">US Sector Rotation · Intraday</div>
+      <h1>Rotation trong phiên</h1>
+      <p class="lede">Performance ngành theo từng phút · RS vs SPY · heatmap khung giờ · đổi ngôi dẫn đầu</p>
+    </div>
+    <div class="status">
+      <div class="srow">
+        <a class="btn" href="./">← Dashboard ngày</a>
+        <div class="seg" id="themeSeg"><button data-theme="dark">🌙 Tối</button><button data-theme="light">☀️ Sáng</button></div>
+        <button class="btn" id="refreshBtn" title="Lấy ngay bản live mới nhất">⟳ Cập nhật</button>
+      </div>
+      <span id="badge" class="badge"><span class="dot"></span><span>Đang tải dữ liệu…</span></span>
+      <div id="meta" class="meta"></div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <span class="tg"><span class="lbl">Ngày</span><span class="dnav"><button class="btn" id="prevD" aria-label="Ngày trước">‹</button><select id="dateSel" aria-label="Chọn ngày"></select><button class="btn" id="nextD" aria-label="Ngày sau">›</button></span></span>
+    <span class="tg"><span class="lbl">Nhóm</span><div class="seg" id="grpSeg"><button data-v="main">11 Sector</button><button data-v="sub">Sub-sections</button><button data-v="all">Tất cả</button></div></span>
+    <span class="tg"><span class="lbl">Đo</span><div class="seg" id="metSeg"><button data-v="perf">Perf %</button><button data-v="rs">RS vs SPY</button></div></span>
+    <span class="tg"><span class="lbl">Gốc</span><div class="seg" id="baseSeg"><button data-v="pc" title="So với giá đóng cửa phiên trước (gồm gap)">Đóng cửa hôm trước</button><button data-v="o" title="So với giá mở cửa 09:30 (bỏ gap)">Mở cửa 09:30</button></div></span>
+  </div>
+  <div class="toolbar">
+    <span class="tg"><span class="lbl">Phiên</span><div class="seg" id="preSeg"><button data-v="0">Phiên chính</button><button data-v="1">+ Pre-market</button></div></span>
+    <span class="tg"><span class="lbl">Nến</span><div class="seg" id="resSeg"><button data-v="1">1′</button><button data-v="5">5′</button></div></span>
+    <span class="tg"><span class="lbl">Khung</span><div class="seg" id="winSeg"></span>
+      <button data-w="">Cả ngày</button><button data-w="330-359">30′ đầu</button><button data-w="330-389">1h đầu</button>
+      <button data-w="330-479">Sáng</button><button data-w="480-719">Chiều</button><button data-w="660-719">1h cuối</button>
+    </div>
+    <div class="scrub"><button class="btn" id="playBtn" title="Replay phiên">▶ Replay</button><input type="range" id="scrub" min="0" max="719" step="1" aria-label="Thời điểm" /><span class="num" id="scrubT">—</span></div>
+  </div>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <div class="ph">
+      <div><h2>Bản đồ performance trong phiên</h2><div class="sub" id="chartSub">—</div></div>
+      <span class="pill acc" id="chartTag">MAIN SECTORS</span>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="cgrid">
+      <div class="chartbox" id="box"><canvas id="chart" tabindex="0" aria-label="Biểu đồ performance ngành trong phiên"></canvas><div class="tip" id="tip"></div></div>
+      <div class="rank"><div class="rh" id="rankH"></div><div class="sc"><table><thead><tr><th>#</th><th>Mã</th><th id="thVal">Perf</th><th title="Thay đổi 15 phút gần nhất (điểm %)">15′</th><th title="Thay đổi thứ hạng so với 30 phút trước">Δ hạng</th></tr></thead><tbody id="rankB"></tbody></table></div></div>
+    </div>
+    <div class="rule">Rê chuột để xem mọi mã tại từng phút · <b>kéo chuột</b> trên chart để chọn khung giờ (perf tính lại từ đầu khung) · bấm để ghim thời điểm · bấm dòng trong bảng để thêm/bớt đường · phím ← → dời thời điểm, Esc bỏ khung.</div>
+  </section>
+
+  <section class="panel">
+    <div class="ph">
+      <div><h2>Heatmap rotation theo khung giờ</h2><div class="sub" id="hmSub">—</div></div>
+      <div class="seg" id="bkSeg"><button data-v="15">15′</button><button data-v="30">30′</button><button data-v="60">60′</button></div>
+    </div>
+    <div class="hm" id="hm"></div>
+    <div class="rule" id="hmNote"></div>
+  </section>
+
+  <div class="g2">
+    <section class="panel">
+      <div class="ph"><div><h2>Rotation theo khung giờ</h2><div class="sub" id="rotSub">ETF yếu nhất → mạnh nhất trong từng khung</div></div><span class="pill" id="rotTag">—</span></div>
+      <div class="rots" id="rots"></div>
+      <div class="rule" id="rotNote"></div>
+    </section>
+    <section class="panel">
+      <div class="ph"><div><h2>Đổi ngôi dẫn đầu</h2><div class="sub">Mã #1 của nhóm, giữ ≥ 3 phút liên tiếp</div></div><span class="pill" id="leadTag">—</span></div>
+      <ul class="lead" id="lead"></ul>
+    </section>
+  </div>
+
+  <p class="rule">Nguồn: Yahoo Finance nến 1 phút (04:00–16:00 ET), build bởi GitHub Actions ~2 phút/lần trong phiên; ngày đã đóng cửa lưu ở nhánh <code>intraday-data</code> (giữ 90 ngày). Perf = giá / giá gốc − 1. RS vs SPY = Perf ETF − Perf SPY (điểm %), cùng giá gốc. Giờ New York.</p>
+</div>
+<div class="tipbox" id="tipbox"></div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const N = 720, OPEN = 330, START_MIN = 240, POLL_MS = 60000;
+const PAL = {
+  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef", "#0aac23", "#eb6263"],
+  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2", "#008a17", "#ec4647"],
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hhmm = (k) => { const m = START_MIN + k; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+const fmt = (x, d = 2, u = "%") => x == null || !isFinite(x) ? "—" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d).replace(".", ",") + u;
+const cls = (x) => x == null ? "flat" : x > 0.0005 ? "pos" : x < -0.0005 ? "neg" : "flat";
+const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const dLabel = (d) => { const [y, m, dd] = d.split("-").map(Number); const w = new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); return `${WD[w]} ${String(dd).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+// ---------------------------------------------------------------- data sources
+const GH = (() => {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split("/").filter(Boolean)[0];
+  return m && repo && !/[?&]src=local/.test(location.search) ? { o: m[1], r: repo } : null;
+})();
+const SRC = GH ? {
+  liveRaw: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/live-data/intraday-live.json`,
+  liveApi: `https://api.github.com/repos/${GH.o}/${GH.r}/contents/intraday-live.json?ref=live-data`,
+  index: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/index.json`,
+  day: (d) => `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/${d}.json`,
+} : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", day: (d) => `data/intraday/${d}.json` };
+let apiLeft = 60;
+async function getJson(url, bust) {
+  const r = await fetch(bust ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, { cache: bust ? "no-store" : "default" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+// GitHub API copy is not CDN-cached (raw lags up to ~5 min) but is limited to 60 req/h per IP: use it while quota lasts.
+async function getLive(forceApi) {
+  if (SRC.liveApi && (forceApi || apiLeft > 20)) {
+    try {
+      const r = await fetch(SRC.liveApi + "&t=" + Date.now(), { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
+      const left = parseInt(r.headers.get("x-ratelimit-remaining"), 10);
+      if (!isNaN(left)) apiLeft = left;
+      if (r.ok) return await r.json();
+      if (r.status === 403 || r.status === 429) apiLeft = 0;
+    } catch (e) { /* fall back to raw */ }
+  }
+  return getJson(SRC.liveRaw, true);
+}
+
+// ---------------------------------------------------------------- state
+const S = { dates: [], liveDate: null, date: null, group: "main", metric: "perf", base: "pc", pre: false, res: 1,
+  win: null, asof: null, hover: null, show: "top", picked: [], bucket: 30, playing: null };
+const cache = new Map();
+let doc = null, live = null, pollT = null, V = null, err = null;
+
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("d")) S.date = h.get("d");
+  if (["main", "sub", "all"].includes(h.get("g"))) S.group = h.get("g");
+  if (["perf", "rs"].includes(h.get("m"))) S.metric = h.get("m");
+  if (["pc", "o"].includes(h.get("b"))) S.base = h.get("b");
+  if (h.get("p") != null) S.pre = h.get("p") === "1";
+  if (["1", "5"].includes(h.get("r"))) S.res = +h.get("r");
+  if (["15", "30", "60"].includes(h.get("k"))) S.bucket = +h.get("k");
+  const w = (h.get("w") || "").match(/^(\d+)-(\d+)$/); if (w) S.win = [+w[1], +w[2]];
+  if (["top", "top8", "bot8", "pick"].includes(h.get("s"))) S.show = h.get("s");
+  if (h.get("t")) S.picked = h.get("t").split(",").filter(Boolean).slice(0, 8);
+  S.hashPre = h.get("p") != null;
+}
+function writeHash() {
+  const h = new URLSearchParams();
+  if (S.date && S.date !== S.liveDate) h.set("d", S.date);
+  if (S.group !== "main") h.set("g", S.group);
+  if (S.metric !== "perf") h.set("m", S.metric);
+  if (S.base !== "pc") h.set("b", S.base);
+  if (S.pre) h.set("p", "1");
+  if (S.res !== 1) h.set("r", S.res);
+  if (S.bucket !== 30) h.set("k", S.bucket);
+  if (S.win) h.set("w", S.win.join("-"));
+  if (S.show !== "top") h.set("s", S.show);
+  if (S.show === "pick" && S.picked.length) h.set("t", S.picked.join(","));
+  const s = h.toString();
+  history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
+}
+
+// ---------------------------------------------------------------- doc prep
+function prep(d) {
+  if (d._prep) return d;
+  const last = d.last_idx ?? N - 1;
+  for (const r of Object.values(d.tickers)) {
+    const F = new Array(N).fill(null); let p = null, first = -1;
+    for (let k = 0; k <= last && k < N; k++) { const c = r.c[k]; if (c != null) { p = c; if (first < 0) first = k; } F[k] = p; }
+    r.F = F; r.first = first;
+    if (r.o == null) for (let k = OPEN; k <= last; k++) if (r.c[k] != null) { r.o2 = r.c[k]; break; }
+  }
+  d._prep = true;
+  return d;
+}
+
+function members() {
+  const g = doc.groups, has = (t) => doc.tickers[t];
+  const list = S.group === "main" ? g.main : S.group === "sub" ? g.sub : [...g.main, ...g.sub, "QQQ", "IWM"];
+  return list.filter(has);
+}
+function openPx(r) { return r.o ?? r.o2 ?? null; }
+function baseOf(t) {
+  const r = doc.tickers[t]; if (!r) return null;
+  if (S.win) {
+    const a = S.win[0];
+    if (a === 0) return r.pc;
+    if (a === OPEN) return openPx(r) ?? r.F[OPEN - 1] ?? r.pc;
+    return r.F[a - 1] ?? (a >= OPEN ? openPx(r) : r.pc);
+  }
+  return S.base === "o" ? (openPx(r) ?? r.pc) : (r.pc ?? openPx(r));
+}
+
+function buildView() {
+  const last = doc.last_idx ?? N - 1;
+  let xa = S.pre ? 0 : OPEN, xb = N - 1;
+  if (S.win) { xa = S.win[0]; xb = S.win[1]; }
+  const end = Math.min(last, xb);
+  const mem = members();
+  const base = {}; for (const t of [...mem, "SPY", "QQQ", "IWM"]) base[t] = baseOf(t);
+  const perf = (t, k) => { const r = doc.tickers[t], b = base[t]; if (!r || !b || k < 0) return null; const f = r.F[k]; return f == null ? null : (f / b - 1) * 100; };
+  const val = S.metric === "rs" ? (t, k) => { const p = perf(t, k), s = perf("SPY", k); return p == null || s == null ? null : p - s; } : perf;
+  const v = { xa, xb, last, end, mem, base, perf, val };
+  const rk = rankAt(v, end);
+  let hl;
+  if (S.show === "pick") hl = S.picked.filter((t) => mem.includes(t));
+  else if (S.show === "top8") hl = rk.slice(0, 8).map((x) => x[0]);
+  else if (S.show === "bot8") hl = rk.slice(-8).reverse().map((x) => x[0]);
+  else hl = rk.length > 6 ? [...rk.slice(0, 5), rk[rk.length - 1]].map((x) => x[0]) : rk.map((x) => x[0]);
+  const pal = PAL[document.documentElement.dataset.theme === "light" ? "light" : "dark"];
+  v.hl = hl; v.color = {}; hl.forEach((t, i) => (v.color[t] = pal[i % 8]));
+  return v;
+}
+function rankAt(v, k) {
+  return v.mem.map((t) => [t, v.val(t, k)]).filter((x) => x[1] != null).sort((a, b) => b[1] - a[1]);
+}
+
+// ---------------------------------------------------------------- chart
+const cv = $("#chart"), box = $("#box"), tip = $("#tip"), ctx = cv.getContext("2d");
+const off = document.createElement("canvas"), octx = off.getContext("2d");
+let W = 0, H = 0, DPR = 1, Y = null, drag = null, mouseY = 40;
+const PAD = { l: 48, r: 62, t: 14, b: 26 };
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function resize() {
+  DPR = window.devicePixelRatio || 1; W = box.clientWidth; H = box.clientHeight;
+  for (const c of [cv, off]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+}
+const xOf = (k) => PAD.l + (k - V.xa) / Math.max(1, V.xb - V.xa) * (W - PAD.l - PAD.r);
+const yOf = (v) => PAD.t + (Y.max - v) / (Y.max - Y.min) * (H - PAD.t - PAD.b);
+function kAt(x) { return clamp(Math.round(V.xa + (x - PAD.l) / (W - PAD.l - PAD.r) * (V.xb - V.xa)), V.xa, Math.max(V.xa, V.end)); }
+function niceStep(span) { for (const s of [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50]) if (span / s <= 7) return s; return 100; }
+function sampleKs(a, b) {
+  const ks = []; if (b < a) return ks;
+  for (let k = a; k <= b; k++) if (S.res === 1 || (k - V.xa) % S.res === S.res - 1 || k === a || k === b) ks.push(k);
+  return ks;
+}
+function drawStatic() {
+  const c = octx; c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, H);
+  const C = { line: css("--line"), line2: css("--line2"), dim: css("--dim"), muted: css("--muted"), text: css("--text"), bg: css("--panel"), accent: css("--accent") };
+  if (V.end < V.xa) { Y = { min: -1, max: 1 }; c.fillStyle = C.dim; c.font = "13px Inter,system-ui,sans-serif"; c.textAlign = "center"; c.fillText("Chưa có dữ liệu trong khung này", W / 2, H / 2); return; }
+  const drawEnd = S.asof != null ? Math.min(S.asof, V.end) : V.end;
+  // y range over everything visible
+  let mn = 0, mx = 0;
+  const lines = [...V.mem]; if (S.metric === "perf") lines.push("SPY");
+  for (const t of lines) for (let k = V.xa; k <= V.end; k++) { const v = V.val(t, k); if (v != null) { if (v < mn) mn = v; if (v > mx) mx = v; } }
+  const padv = Math.max(0.05, (mx - mn) * 0.08); Y = { min: mn - padv, max: mx + padv };
+  const step = niceStep(Y.max - Y.min);
+  // grid + y labels
+  c.font = "11px " + css("--mono"); c.textAlign = "right"; c.textBaseline = "middle";
+  for (let v = Math.ceil(Y.min / step) * step; v <= Y.max; v += step) {
+    const y = Math.round(yOf(v)) + 0.5; const zero = Math.abs(v) < step / 1000;
+    c.strokeStyle = zero ? C.line2 : C.line; c.lineWidth = zero ? 1.4 : 1; c.beginPath(); c.moveTo(PAD.l, y); c.lineTo(W - PAD.r, y); c.stroke();
+    c.fillStyle = C.dim; c.fillText(fmt(zero ? 0 : v, step < 0.1 ? 2 : step < 1 ? 1 : 0, "%").replace("+0%", "0%"), PAD.l - 6, y);
+  }
+  // x ticks
+  const span = V.xb - V.xa, xstep = span <= 45 ? 5 : span <= 120 ? 15 : span <= 420 ? 30 : 60;
+  c.textAlign = "center"; c.textBaseline = "top"; c.fillStyle = C.dim;
+  for (let k = V.xa; k <= V.xb; k++) {
+    if ((START_MIN + k) % xstep) continue;
+    const x = Math.round(xOf(k)) + 0.5; c.strokeStyle = C.line; c.lineWidth = 1; c.beginPath(); c.moveTo(x, PAD.t); c.lineTo(x, H - PAD.b); c.stroke();
+    c.fillText(hhmm(k), x, H - PAD.b + 6);
+  }
+  if (V.xa < OPEN && V.xb > OPEN) {
+    const x = Math.round(xOf(OPEN)) + 0.5; c.strokeStyle = C.accent; c.globalAlpha = 0.5; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(x, PAD.t); c.lineTo(x, H - PAD.b); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+    c.fillStyle = C.accent; c.textAlign = "left"; c.fillText("Mở cửa", x + 4, PAD.t);
+  }
+  if (V.end < V.xb && V.last < N - 1) { // live: "now" marker
+    const x = xOf(V.end); c.fillStyle = C.line; c.globalAlpha = 0.35; c.fillRect(x, PAD.t, W - PAD.r - x, H - PAD.t - PAD.b); c.globalAlpha = 1;
+  }
+  const path = (t, a, b) => {
+    c.beginPath(); let pen = false;
+    for (const k of sampleKs(a, b)) { const v = V.val(t, k); if (v == null) { pen = false; continue; } const x = xOf(k), y = yOf(v); if (pen) c.lineTo(x, y); else { c.moveTo(x, y); pen = true; } }
+    c.stroke();
+  };
+  c.lineJoin = "round"; c.lineCap = "round";
+  // context lines
+  c.strokeStyle = C.muted; c.lineWidth = 1; c.globalAlpha = V.mem.length > 20 ? 0.16 : 0.24;
+  for (const t of V.mem) if (!V.color[t]) path(t, V.xa, V.end);
+  c.globalAlpha = 1;
+  if (S.metric === "perf") { c.strokeStyle = C.muted; c.lineWidth = 1.5; c.setLineDash([5, 4]); path("SPY", V.xa, drawEnd); c.setLineDash([]); }
+  for (const t of [...V.hl].reverse()) {
+    c.strokeStyle = V.color[t];
+    if (drawEnd < V.end) { c.globalAlpha = 0.18; c.lineWidth = 1.5; path(t, drawEnd, V.end); c.globalAlpha = 1; }
+    c.lineWidth = 2; path(t, V.xa, drawEnd);
+  }
+  // direct labels at the end of each highlighted line
+  const labs = [];
+  for (const t of V.hl) { const v = V.val(t, drawEnd); if (v != null) labs.push({ t, y: yOf(v), col: V.color[t] }); }
+  if (S.metric === "perf") { const v = V.val("SPY", drawEnd); if (v != null) labs.push({ t: "SPY", y: yOf(v), col: null }); }
+  labs.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 13) labs[i].y = labs[i - 1].y + 13;
+  const over = labs.length ? labs[labs.length - 1].y - (H - PAD.b - 4) : 0;
+  if (over > 0) for (const l of labs) l.y -= over;
+  const lx = xOf(drawEnd) + 6;
+  c.font = "700 11px Inter,system-ui,sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
+  for (const l of labs) {
+    if (l.col) { c.fillStyle = l.col; c.fillRect(lx, l.y - 1, 7, 2.5); } else { c.fillStyle = C.muted; c.fillRect(lx, l.y - 0.5, 3, 1.5); c.fillRect(lx + 5, l.y - 0.5, 3, 1.5); }
+    c.fillStyle = l.col ? C.text : C.muted; c.fillText(l.t, lx + 10, l.y);
+  }
+}
+function drawOverlay() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(off, 0, 0);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!V || V.end < V.xa) { tip.style.display = "none"; return; }
+  if (drag && drag.moved) {
+    const a = xOf(Math.min(drag.k0, drag.k1)), b = xOf(Math.max(drag.k0, drag.k1));
+    ctx.fillStyle = css("--accent"); ctx.globalAlpha = 0.12; ctx.fillRect(a, PAD.t, b - a, H - PAD.t - PAD.b); ctx.globalAlpha = 1;
+    ctx.fillStyle = css("--accent"); ctx.font = "700 11px " + css("--mono"); ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(`${hhmm(Math.min(drag.k0, drag.k1))}–${hhmm(Math.max(drag.k0, drag.k1))}`, (a + b) / 2, PAD.t + 2);
+  }
+  const k = S.hover ?? S.asof;
+  if (k == null) { tip.style.display = "none"; return; }
+  const x = Math.round(xOf(k)) + 0.5, bg = css("--panel");
+  ctx.strokeStyle = css("--muted"); ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, H - PAD.b); ctx.stroke(); ctx.globalAlpha = 1;
+  const rows = [];
+  for (const t of V.hl) { const v = V.val(t, k); if (v == null) continue; rows.push([t, v, V.color[t]]); const y = yOf(v); ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = V.color[t]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = bg; ctx.stroke(); }
+  rows.sort((a, b) => b[1] - a[1]);
+  if (S.hover == null) { tip.style.display = "none"; return; }
+  let h = `<b>${hhmm(k)} ET · ${S.metric === "rs" ? "RS vs SPY" : "Perf"}</b>`;
+  for (const [t, v, col] of rows) h += `<div class="r"><span><i style="background:${col}"></i>${esc(t)}</span><span class="num ${cls(v)}">${fmt(v)}</span></div>`;
+  const spy = V.perf("SPY", k);
+  if (spy != null) h += `<div class="r" style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><span>SPY${S.metric === "rs" ? " (perf)" : ""}</span><span class="num ${cls(spy)}">${fmt(spy)}</span></div>`;
+  tip.innerHTML = h; tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = (x + 14 + tw > W ? x - 14 - tw : x + 14) + "px";
+  tip.style.top = clamp(mouseY - th / 2, 4, H - th - 4) + "px";
+}
+cv.addEventListener("pointerdown", (e) => {
+  if (!V || V.end < V.xa) return;
+  drag = { x0: e.offsetX, k0: kAt(e.offsetX), k1: kAt(e.offsetX), y: e.offsetY, moved: false };
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove", (e) => {
+  if (!V || V.end < V.xa) return;
+  const k = kAt(e.offsetX);
+  if (drag) { drag.k1 = k; drag.y = e.offsetY; if (Math.abs(e.offsetX - drag.x0) > 6) drag.moved = true; }
+  mouseY = e.offsetY;
+  if (S.hover === k && !drag) { tip.style.top = clamp(mouseY - tip.offsetHeight / 2, 4, H - tip.offsetHeight - 4) + "px"; return; }
+  S.hover = k; hoverUpdate();
+});
+cv.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.moved) {
+    const a = Math.min(d.k0, d.k1), b = Math.max(d.k0, d.k1);
+    if (b - a >= 4) { S.win = [a, b]; S.asof = null; stopPlay(); full(); return; }
+  } else { stopPlay(); S.asof = S.asof === d.k0 ? null : d.k0; full(); return; }
+  drawOverlay();
+});
+cv.addEventListener("pointerleave", () => { if (drag) return; S.hover = null; hoverUpdate(); });
+cv.addEventListener("keydown", (e) => {
+  if (!V) return;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault(); stopPlay();
+    const k = S.asof ?? V.end; S.asof = clamp(k + (e.key === "ArrowLeft" ? -S.res : S.res), V.xa, V.end); full();
+  } else if (e.key === "Escape") { S.win = null; S.asof = null; full(); }
+});
+
+// ---------------------------------------------------------------- ranking table, cards, legend
+function asofK() { return S.hover ?? (S.asof != null ? Math.min(S.asof, V.end) : V.end); }
+function renderSide() {
+  const k = asofK();
+  if (V.end < V.xa) { $("#rankB").innerHTML = ""; $("#rankH").innerHTML = "<span>Chưa có dữ liệu</span>"; $("#cards").innerHTML = ""; return; }
+  const rk = rankAt(V, k), prev = rankAt(V, Math.max(V.xa, k - 30));
+  const prevRank = {}; prev.forEach(([t], i) => (prevRank[t] = i));
+  $("#thVal").textContent = S.metric === "rs" ? "RS" : "Perf";
+  $("#rankH").innerHTML = `<span>Xếp hạng lúc <b>${hhmm(k)} ET</b>${S.win ? ` · từ ${hhmm(S.win[0])}` : ""}</span><span>${rk.length} mã</span>`;
+  let h = "";
+  rk.forEach(([t, v], i) => {
+    const d15 = k - 15 >= V.xa ? (() => { const a = V.val(t, k - 15); return a == null ? null : v - a; })() : null;
+    const pr = prevRank[t], dr = pr == null || k - 30 < V.xa ? null : pr - i;
+    const col = V.color[t];
+    h += `<tr data-t="${esc(t)}" class="${col ? "hl" : ""}"><td class="rk num">${i + 1}</td><td><div class="tk"><i style="${col ? `background:${col};border-color:${col}` : ""}"></i><div><b>${esc(t)}</b><small>${esc(doc.names[t] || "")}</small></div></div></td>`
+      + `<td class="num ${cls(v)}">${fmt(v)}</td><td class="num ${cls(d15)}">${d15 == null ? "—" : fmt(d15, 2, "")}</td>`
+      + `<td class="num ${dr > 0 ? "up" : dr < 0 ? "dn" : "flat"}">${dr == null ? "—" : dr > 0 ? "▲" + dr : dr < 0 ? "▼" + -dr : "·"}</td></tr>`;
+  });
+  $("#rankB").innerHTML = h;
+  // cards
+  const top = rk[0], bot = rk[rk.length - 1], spy = V.perf("SPY", k), qqq = V.perf("QQQ", k), iwm = V.perf("IWM", k);
+  const L = leaders();
+  const card = (lbl, val, vcls, sub) => `<div class="card"><div class="lbl">${lbl}</div><div class="val ${vcls}">${val}</div><small>${sub}</small></div>`;
+  $("#cards").innerHTML =
+    card(`Mạnh nhất · ${hhmm(k)}`, top ? `${esc(top[0])} <span class="num ${cls(top[1])}">${fmt(top[1])}</span>` : "—", "", top ? esc(doc.names[top[0]] || "") : "")
+    + card(`Yếu nhất · ${hhmm(k)}`, bot ? `${esc(bot[0])} <span class="num ${cls(bot[1])}">${fmt(bot[1])}</span>` : "—", "", bot ? esc(doc.names[bot[0]] || "") : "")
+    + card("SPY", `<span class="num ${cls(spy)}">${fmt(spy)}</span>`, "", `QQQ <span class="num ${cls(qqq)}">${fmt(qqq)}</span> · IWM <span class="num ${cls(iwm)}">${fmt(iwm)}</span>`)
+    + card("Spread mạnh − yếu", top && bot ? `<span class="num">${(top[1] - bot[1]).toFixed(2).replace(".", ",") + " điểm"}</span>` : "—", "", `Đổi ngôi #1: <b>${L.length ? L.length - 1 : 0}</b> lần${L.length > 1 ? ` · gần nhất ${hhmm(L[L.length - 1].k)}` : ""}`);
+}
+$("#rankB").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-t]"); if (!tr) return;
+  const t = tr.dataset.t;
+  if (S.show !== "pick") { S.picked = V.hl.slice(); S.show = "pick"; }
+  S.picked = S.picked.includes(t) ? S.picked.filter((x) => x !== t) : [...S.picked, t].slice(-8);
+  full();
+});
+function renderLegend() {
+  const k = asofK();
+  let h = "";
+  for (const t of V.hl) { const v = V.val(t, k); h += `<span class="chip" data-t="${esc(t)}" title="${esc(doc.names[t] || "")} · bấm để bỏ"><i style="background:${V.color[t]}"></i>${esc(t)} <span class="num ${cls(v)}">${fmt(v)}</span></span>`; }
+  if (S.metric === "perf") { const v = V.perf("SPY", k); h += `<span class="chip spy" title="Benchmark"><i></i>SPY <span class="num ${cls(v)}">${fmt(v)}</span></span>`; }
+  h += `<div class="seg" id="showSeg">${[["top", "Top 5 + yếu nhất"], ["top8", "Top 8"], ["bot8", "Bottom 8"], ["pick", "Tự chọn"]].map(([v, l]) => `<button data-v="${v}" class="${S.show === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  $("#legend").innerHTML = h;
+}
+$("#legend").addEventListener("click", (e) => {
+  const b = e.target.closest("#showSeg button");
+  if (b) { if (b.dataset.v === "pick" && S.show !== "pick") S.picked = V.hl.slice(); S.show = b.dataset.v; full(); return; }
+  const c = e.target.closest(".chip[data-t]"); if (!c) return;
+  if (S.show !== "pick") { S.picked = V.hl.slice(); S.show = "pick"; }
+  S.picked = S.picked.filter((x) => x !== c.dataset.t); full();
+});
+
+// ---------------------------------------------------------------- buckets: heatmap + rotation
+function buckets() {
+  const out = [], last = doc.last_idx ?? N - 1;
+  if (S.pre && last >= 0) out.push({ s: 0, e: OPEN - 1, label: "Pre", pre: true });
+  for (let s = OPEN; s < N; s += S.bucket) { if (s > last) break; out.push({ s, e: Math.min(s + S.bucket - 1, N - 1), label: hhmm(s), partial: s + S.bucket - 1 > last }); }
+  return out;
+}
+function bret(t, b) {
+  const r = doc.tickers[t]; if (!r) return null;
+  const last = doc.last_idx ?? N - 1;
+  const ref = b.pre ? r.pc : b.s === OPEN ? (openPx(r) ?? r.F[OPEN - 1]) : r.F[b.s - 1];
+  const end = r.F[Math.min(b.e, last)];
+  return ref && end != null ? (end / ref - 1) * 100 : null;
+}
+function bval(t, b) { const p = bret(t, b); if (S.metric !== "rs" || p == null) return p; const s = bret("SPY", b); return s == null ? null : p - s; }
+let HC = null;
+function heatColor(v, scale) {
+  const mid = HC.mid, pole = v >= 0 ? HC.pos : HC.neg;
+  const a = Math.min(1, Math.abs(v) / scale) ** 0.8;
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const m = p(mid), q = p(pole);
+  return `rgb(${m.map((x, i) => Math.round(x + (q[i] - x) * a)).join(",")})`;
+}
+function renderHeat() {
+  const B = buckets(), mem = V.mem;
+  HC = { mid: css("--hm-mid"), pos: css("--hm-pos"), neg: css("--hm-neg") };
+  if (!B.length || V.last < 0) { $("#hm").innerHTML = `<div class="empty">Chưa có dữ liệu</div>`; $("#hm").style.gridTemplateColumns = "1fr"; return; }
+  const dayK = Math.min(V.last, N - 1);
+  const rows = mem.map((t) => ({ t, day: V.val(t, dayK), cells: B.map((b) => bval(t, b)) })).sort((a, b) => (b.day ?? -1e9) - (a.day ?? -1e9));
+  const all = rows.flatMap((r) => r.cells).filter((v) => v != null).map(Math.abs).sort((a, b) => a - b);
+  const scale = Math.max(0.15, all[Math.floor(all.length * 0.95)] || 0.5);
+  const showTxt = (box.clientWidth + 350) / (B.length + 3) >= 44;
+  const k = asofK();
+  const inWin = (b) => S.win && b.e >= S.win[0] && b.s <= S.win[1];
+  let h = `<div></div>` + B.map((b, j) => `<div class="h ${k >= b.s && k <= b.e ? "cur" : ""}" data-j="${j}" title="Xem khung ${b.pre ? "pre-market" : hhmm(b.s) + "–" + hhmm(b.e + 1)} trên chart">${b.label}${b.partial ? "…" : ""}</div>`).join("") + `<div class="h" style="cursor:default">Ngày</div>`;
+  for (const r of rows) {
+    h += `<div class="n">${esc(r.t)} <small class="sub">${esc(doc.names[r.t] || "")}</small></div>`;
+    r.cells.forEach((v, j) => {
+      const b = B[j];
+      h += `<div class="c ${inWin(b) ? "win" : ""}" data-t="${esc(r.t)}" data-j="${j}" style="background:${v == null ? "transparent" : heatColor(v, scale)};${v != null && Math.abs(v) / scale > 0.6 ? "color:#fff" : ""}">${showTxt && v != null ? fmt(v, Math.abs(v) >= 10 ? 0 : 1, "") : ""}</div>`;
+    });
+    h += `<div class="d num ${cls(r.day)}">${fmt(r.day, 1)}</div>`;
+  }
+  const hm = $("#hm"); hm.style.gridTemplateColumns = `minmax(110px,170px) repeat(${B.length},minmax(0,1fr)) 58px`; hm.innerHTML = h;
+  hm._rows = rows; hm._B = B;
+  $("#hmSub").textContent = `Mỗi ô = ${S.metric === "rs" ? "RS vs SPY" : "perf"} trong khung ${S.bucket} phút (so với giá cuối khung trước) · sắp xếp theo perf cả ngày`;
+  $("#hmNote").textContent = `Thang màu bão hoà ở ±${scale.toFixed(2).replace(".", ",")}% (phân vị 95). Bấm tiêu đề cột để zoom chart vào khung đó.${B.some((b) => b.partial) ? " Cột có dấu … đang chạy." : ""}`;
+}
+$("#hm").addEventListener("click", (e) => {
+  const hd = e.target.closest(".h[data-j]"); if (!hd) return;
+  const b = $("#hm")._B[+hd.dataset.j]; if (!b) return;
+  if (b.pre) { S.pre = true; }
+  S.win = [b.s, Math.min(b.e, N - 1)]; S.asof = null; full();
+  document.querySelector(".chartbox").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+const tipbox = $("#tipbox");
+$("#hm").addEventListener("pointermove", (e) => {
+  const c = e.target.closest(".c[data-t]"); if (!c) { tipbox.style.display = "none"; return; }
+  const b = $("#hm")._B[+c.dataset.j], t = c.dataset.t, v = bval(t, b), p = bret(t, b), s = bret("SPY", b);
+  tipbox.innerHTML = `<b>${esc(t)}</b> · ${b.pre ? "Pre-market" : hhmm(b.s) + "–" + hhmm(Math.min(b.e + 1, N))}<br>Perf <span class="num ${cls(p)}">${fmt(p)}</span> · SPY <span class="num ${cls(s)}">${fmt(s)}</span><br>RS <span class="num ${cls(p != null && s != null ? p - s : null)}">${p != null && s != null ? fmt(p - s, 2, " điểm") : "—"}</span>`;
+  tipbox.style.display = "block";
+  tipbox.style.left = clamp(e.clientX + 14, 4, innerWidth - tipbox.offsetWidth - 4) + "px";
+  tipbox.style.top = clamp(e.clientY + 14, 4, innerHeight - tipbox.offsetHeight - 4) + "px";
+  void v;
+});
+$("#hm").addEventListener("pointerleave", () => (tipbox.style.display = "none"));
+
+function renderRot() {
+  const B = buckets().filter((b) => !b.pre), f = Math.sqrt(S.bucket / 390);
+  const th = { from: -1.0 * f, to: 0.5 * f, spread: 2.0 * f };
+  let ok = 0, h = "";
+  const items = B.map((b) => {
+    const r = V.mem.map((t) => [t, bret(t, b)]).filter((x) => x[1] != null).sort((a, c) => a[1] - c[1]);
+    if (r.length < 2) return null;
+    const lo = r[0], hi = r[r.length - 1], sp = hi[1] - lo[1];
+    const pass = lo[1] <= th.from && hi[1] >= th.to && sp >= th.spread;
+    if (pass && !b.partial) ok++;
+    return { b, lo, hi, sp, pass };
+  }).filter(Boolean).reverse();
+  for (const it of items) {
+    h += `<div class="rot" data-s="${it.b.s}" data-e="${it.b.e}" title="Zoom chart vào khung này"><span class="t">${it.b.label}${it.b.partial ? "…" : ""}</span>`
+      + `<div class="m"><b class="neg">${esc(it.lo[0])}</b> <small class="sub">${fmt(it.lo[1])}</small> → <b class="pos">${esc(it.hi[0])}</b><br><small class="sub">${fmt(it.hi[1])}</small></div>`
+      + `<span class="pill ${it.pass ? "ok" : "no"}">${it.pass ? "✓" : "✗"} ${it.sp.toFixed(2).replace(".", ",")}</span></div>`;
+  }
+  $("#rots").innerHTML = h || `<div class="empty">Chưa có khung nào trong phiên chính</div>`;
+  $("#rotTag").textContent = `${ok}/${items.filter((i) => !i.b.partial).length} khung đạt`;
+  $("#rotTag").className = "pill " + (ok ? "ok" : "");
+  const n = (x) => x.toFixed(2).replace(".", ",");
+  $("#rotNote").textContent = `Xác nhận khi ETF nguồn ≤ −${n(-th.from)}%, ETF đích ≥ +${n(th.to)}% và spread ≥ ${n(th.spread)} điểm trong cùng khung ${S.bucket}′ — ngưỡng ngày (−1% / +0,5% / 2 điểm) nhân √(${S.bucket}/390). Perf tuyệt đối, mới nhất trước.`;
+}
+$("#rots").addEventListener("click", (e) => {
+  const r = e.target.closest(".rot"); if (!r) return;
+  S.win = [+r.dataset.s, +r.dataset.e]; S.asof = null; full();
+  document.querySelector(".chartbox").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+let leadCache = null;
+function leaders() {
+  const key = [doc.date, doc.updated, S.group, S.base].join("|");
+  if (leadCache && leadCache.key === key) return leadCache.list;
+  const last = doc.last_idx ?? N - 1, mem = members(), list = [];
+  const bs = {}; for (const t of mem) { const r = doc.tickers[t]; bs[t] = S.base === "o" ? (openPx(r) ?? r.pc) : (r.pc ?? openPx(r)); }
+  let cur = null, cand = null, run = 0;
+  for (let k = OPEN; k <= last; k++) {
+    let best = null, bv = -1e9;
+    for (const t of mem) { const f = doc.tickers[t].F[k]; if (f == null || !bs[t]) continue; const v = (f / bs[t] - 1) * 100; if (v > bv) { bv = v; best = t; } }
+    if (!best) continue;
+    if (cur == null) { if (k >= OPEN + 2) { cur = best; list.push({ k, t: best, from: null, v: bv }); } continue; }
+    if (best === cur) { cand = null; run = 0; continue; }
+    if (best === cand) run++; else { cand = best; run = 1; }
+    if (run >= 3) { const k0 = k - 2; list.push({ k: k0, t: best, from: cur, v: bv }); cur = best; cand = null; run = 0; }
+  }
+  leadCache = { key, list };
+  return list;
+}
+function renderLeaders() {
+  const L = leaders();
+  $("#leadTag").textContent = `${Math.max(0, L.length - 1)} lần`;
+  $("#lead").innerHTML = L.slice().reverse().map((x) => `<li data-k="${x.k}"><span class="t">${hhmm(x.k)}</span><span><b>${esc(x.t)}</b> ${x.from ? `vượt <span class="sub">${esc(x.from)}</span> lên #1` : "dẫn đầu đầu phiên"} <span class="num ${cls(x.v)}">${fmt(x.v)}</span></span></li>`).join("")
+    || `<li class="empty" style="justify-content:center">Chưa có dữ liệu phiên chính</li>`;
+}
+$("#lead").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-k]"); if (!li) return;
+  const k = +li.dataset.k; if (S.win && (k < S.win[0] || k > S.win[1])) S.win = null;
+  stopPlay(); S.asof = k; full();
+});
+
+// ---------------------------------------------------------------- controls
+function syncControls() {
+  const on = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
+  on("#grpSeg", S.group); on("#metSeg", S.metric); on("#baseSeg", S.base); on("#preSeg", S.pre ? 1 : 0); on("#resSeg", S.res); on("#bkSeg", S.bucket);
+  const w = S.win ? S.win.join("-") : "";
+  let match = false;
+  document.querySelectorAll("#winSeg button").forEach((b) => { const m = b.dataset.w === w; b.classList.toggle("on", m); match ||= m; });
+  const custom = $("#winSeg").querySelector("[data-custom]");
+  if (S.win && !match) {
+    const lbl = `${hhmm(S.win[0])}–${hhmm(S.win[1] + 1)} ✕`;
+    if (custom) custom.textContent = lbl; else $("#winSeg").insertAdjacentHTML("beforeend", `<button data-custom="1" class="on" title="Bỏ khung tự chọn">${lbl}</button>`);
+    $("#winSeg").querySelector("[data-custom]").classList.add("on");
+  } else if (custom) custom.remove();
+  document.querySelectorAll("#baseSeg button").forEach((b) => (b.disabled = !!S.win));
+  $("#baseSeg").title = S.win ? "Đang chọn khung: perf tính từ đầu khung" : "";
+  const sel = $("#dateSel"), i = S.dates.indexOf(S.date);
+  sel.value = S.date || "";
+  $("#prevD").disabled = i < 0 || i >= S.dates.length - 1; $("#nextD").disabled = i <= 0;
+  const sc = $("#scrub"); if (V) { sc.min = V.xa; sc.max = Math.max(V.xa, V.end); sc.value = S.asof ?? V.end; }
+  $("#scrubT").textContent = V && V.end >= V.xa ? hhmm(S.asof ?? V.end) : "—";
+  $("#playBtn").textContent = S.playing ? "⏸ Dừng" : "▶ Replay";
+  $("#chartTag").textContent = { main: "MAIN SECTORS", sub: "SUB-SECTIONS", all: "TẤT CẢ ETF" }[S.group];
+}
+const segBind = (sel, fn) => $(sel).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) fn(b); });
+segBind("#grpSeg", (b) => { S.group = b.dataset.v; if (S.show === "pick") S.show = "top"; full(true); });
+segBind("#metSeg", (b) => { S.metric = b.dataset.v; full(true); });
+segBind("#baseSeg", (b) => { S.base = b.dataset.v; full(true); });
+segBind("#preSeg", (b) => { S.pre = b.dataset.v === "1"; if (!S.pre && S.win && S.win[0] < OPEN) S.win = null; S.asof = null; full(true); });
+segBind("#resSeg", (b) => { S.res = +b.dataset.v; full(); });
+segBind("#bkSeg", (b) => { S.bucket = +b.dataset.v; full(true); });
+segBind("#winSeg", (b) => {
+  if (b.dataset.custom) S.win = null;
+  else { const m = b.dataset.w.match(/^(\d+)-(\d+)$/); S.win = m ? [+m[1], +m[2]] : null; }
+  S.asof = null; stopPlay(); full();
+});
+$("#dateSel").addEventListener("change", (e) => loadDate(e.target.value));
+$("#prevD").addEventListener("click", () => { const i = S.dates.indexOf(S.date); if (i < S.dates.length - 1) loadDate(S.dates[i + 1]); });
+$("#nextD").addEventListener("click", () => { const i = S.dates.indexOf(S.date); if (i > 0) loadDate(S.dates[i - 1]); });
+$("#scrub").addEventListener("input", (e) => { stopPlay(); const k = +e.target.value; S.asof = V && k >= V.end ? null : k; full(); });
+$("#playBtn").addEventListener("click", () => {
+  if (S.playing) { stopPlay(); syncControls(); return; }
+  if (!V || V.end <= V.xa) return;
+  let k = S.asof != null && S.asof < V.end ? S.asof : V.xa;
+  const step = Math.max(1, Math.round((V.end - V.xa) / 240)) * S.res;
+  S.playing = setInterval(() => {
+    k += step;
+    if (k >= V.end) { S.asof = null; stopPlay(); full(); } else { S.asof = k; full(false); }
+  }, 50);
+  syncControls();
+});
+function stopPlay() { if (S.playing) { clearInterval(S.playing); S.playing = null; } }
+document.querySelectorAll("#themeSeg button").forEach((b) => {
+  b.classList.toggle("on", b.dataset.theme === document.documentElement.dataset.theme);
+  b.addEventListener("click", () => {
+    document.documentElement.dataset.theme = b.dataset.theme;
+    try { localStorage.setItem("rot.theme", b.dataset.theme); } catch (e) { /* private mode */ }
+    document.querySelectorAll("#themeSeg button").forEach((x) => x.classList.toggle("on", x === b));
+    full(true);
+  });
+});
+$("#refreshBtn").addEventListener("click", () => refreshLive(true));
+
+// ---------------------------------------------------------------- render
+function full(heavy) {
+  if (!doc) return;
+  V = buildView();
+  drawStatic(); drawOverlay(); renderSide(); renderLegend(); syncControls();
+  if (heavy !== false) { renderHeat(); renderRot(); renderLeaders(); }
+  const k = asofK();
+  $("#chartSub").textContent = `${dLabel(doc.date)} · ${S.metric === "rs" ? "RS vs SPY (điểm %)" : "perf lũy kế"} ${S.win ? `từ ${hhmm(S.win[0])} đến ${hhmm(S.win[1] + 1)}` : S.base === "o" ? "từ giá mở cửa 09:30" : "từ giá đóng cửa phiên trước"} · nến ${S.res} phút · ${V.mem.length} ETF${S.asof != null ? ` · ghim ${hhmm(k)}` : ""}`;
+  writeHash();
+}
+function hoverUpdate() { drawOverlay(); renderSide(); renderLegend(); syncControls(); }
+
+function setBadge() {
+  const b = $("#badge"), isLive = live && S.date === live.date;
+  const state = doc?.session;
+  let cl = "done", txt = "";
+  if (err && !doc) { cl = "warn"; txt = err; }
+  else if (isLive && state === "pre") { cl = "live"; txt = "LIVE · Pre-market"; }
+  else if (isLive && state === "regular") { cl = "live"; txt = "LIVE · Phiên chính"; }
+  else if (doc) txt = `Đã đóng cửa · ${dLabel(doc.date)}`;
+  b.className = "badge " + cl; b.innerHTML = `<span class="dot"></span><span>${esc(txt)}</span>`;
+  if (doc) {
+    const upd = doc.updated ? new Date(doc.updated) : null;
+    const updNY = upd ? upd.toLocaleTimeString("vi-VN", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }) : "—";
+    $("#meta").innerHTML = `Dữ liệu tới <b>${doc.last_idx >= 0 ? hhmm(doc.last_idx) : "—"} ET</b> · build ${esc(updNY)} ET${isLive && state !== "closed" ? " · tự cập nhật mỗi 60s (build ~2′)" : ""}${err ? ` · <span class="neg">${esc(err)}</span>` : ""}`;
+  }
+}
+
+// ---------------------------------------------------------------- loading
+async function loadDate(d) {
+  stopPlay();
+  if (!d) return;
+  S.date = d; S.asof = null; S.hover = null;
+  try {
+    let x;
+    if (live && d === live.date) x = live;
+    else if (cache.has(d)) x = cache.get(d);
+    else { $("#badge").innerHTML = `<span class="dot"></span><span>Đang tải ${esc(dLabel(d))}…</span>`; x = prep(await getJson(SRC.day(d))); cache.set(d, x); }
+    doc = x; err = null; leadCache = null;
+  } catch (e) { err = `Không tải được ${d}: ${e.message}`; }
+  setBadge(); full(true); schedulePoll();
+}
+function schedulePoll() {
+  clearTimeout(pollT);
+  if (live && S.date === live.date && live.session !== "closed") pollT = setTimeout(() => refreshLive(false), POLL_MS);
+}
+async function refreshLive(force) {
+  try {
+    const x = await getLive(force);
+    if (!live || x.updated !== live.updated || x.date !== live.date) {
+      const wasLive = !live || S.date === live.date;
+      live = prep(x);
+      if (!S.dates.includes(live.date)) { S.dates.unshift(live.date); S.dates.sort().reverse(); fillDates(); }
+      S.liveDate = live.date;
+      if (wasLive) { S.date = live.date; doc = live; leadCache = null; full(true); }
+    }
+    err = null;
+  } catch (e) { err = "Lỗi live: " + e.message; }
+  setBadge(); schedulePoll();
+}
+function fillDates() {
+  $("#dateSel").innerHTML = S.dates.map((d) => `<option value="${d}">${dLabel(d)}${d === S.liveDate ? " · live" : ""}</option>`).join("");
+  $("#dateSel").value = S.date || "";
+}
+async function init() {
+  readHash(); resize();
+  const [lv, ix] = await Promise.allSettled([getLive(false), getJson(SRC.index, true)]);
+  const arch = ix.status === "fulfilled" ? ix.value.dates || [] : [];
+  if (lv.status === "fulfilled") { live = prep(lv.value); S.liveDate = live.date; }
+  S.dates = [...new Set([...(live ? [live.date] : []), ...arch])].sort().reverse();
+  if (!S.dates.length) { err = "Chưa có dữ liệu intraday — chạy workflow “Intraday archive” hoặc chờ phiên live."; setBadge(); return; }
+  if (!S.date || !S.dates.includes(S.date)) S.date = S.dates[0];
+  if (!S.hashPre && live && S.date === live.date && live.session === "pre") S.pre = true;
+  fillDates();
+  await loadDate(S.date);
+}
+let rzT = null;
+new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => { resize(); if (doc) full(true); }, 80); }).observe(box);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && live && S.date === live.date && live.session !== "closed") refreshLive(false); });
+init();
+})();
+</script>
+</body>
+</html>
