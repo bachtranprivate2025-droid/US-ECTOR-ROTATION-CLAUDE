@@ -90,6 +90,18 @@ html[data-theme="light"] .pill.ok{background:#e3f5ea;border-color:#9fd3b3} html[
 .tip .r span:first-child{display:inline-flex;align-items:center;gap:6px;font-weight:700}
 .tip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .rank{border:1px solid var(--line);border-radius:4px;overflow:hidden;display:flex;flex-direction:column;height:440px;min-width:0}
+.dial{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel2)}
+#dialSvg{width:118px;height:118px;flex:none;touch-action:none;cursor:grab;outline:none;user-select:none;overflow:visible}
+#dialSvg:active{cursor:grabbing} #dialSvg:focus-visible{outline:2px solid var(--accent-b);outline-offset:2px;border-radius:6px}
+.dside{flex:1;min-width:0}
+.dtime{display:flex;align-items:baseline;gap:6px}
+.dtime b{font:800 26px/1 var(--mono);color:var(--accent);letter-spacing:-.02em}
+.dtime span:nth-child(2){color:var(--dim);font-size:11px;font-weight:700}
+.dtime .pill{margin-left:auto;font-size:10px;padding:2px 7px}
+.dlead{font-size:11.5px;color:var(--muted);margin:5px 0 6px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlead b{color:var(--text)}
+.dbtn{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.dbtn .btn{padding:4px 0;font-size:11.5px;text-align:center;touch-action:manipulation}
 .rank .rh{padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
 .rank .rh b{color:var(--accent)}
 .rank .sc{overflow:auto;flex:1}
@@ -127,6 +139,41 @@ td.rk{color:var(--dim)}
 .lead .t{font-family:var(--mono);color:var(--muted);width:42px;flex:none}
 .empty{color:var(--dim);font-size:12.5px;padding:24px 0;text-align:center}
 .tipbox{position:fixed;pointer-events:none;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:6px 9px;font-size:12px;display:none;z-index:9;box-shadow:0 6px 18px #0006}
+.hscroll{overflow-x:auto}
+.hm.hist .h small{display:block;font-weight:500;color:var(--dim);font-size:9.5px}
+.hm.hist .h.live{color:var(--accent)}
+.hm .x{height:22px;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;color:var(--muted)}
+.hsum{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.hctl .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.phr{display:inline-flex;gap:8px;align-items:center}
+.fsbar{display:none}
+/* full screen chart panel (Fullscreen API, or fixed overlay where the API is missing, e.g. iPhone) */
+#chartPanel.fs{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;border:0;display:flex;flex-direction:column;
+  padding:12px 16px calc(10px + env(safe-area-inset-bottom));overflow:hidden;background:var(--panel)}
+#chartPanel:fullscreen{background:var(--panel)}
+#chartPanel.fs .fsbar{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#chartPanel.fs .fsbar .scrub{margin-left:auto}
+.fsbar .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+#chartPanel.fs .cgrid{flex:1;min-height:0}
+#chartPanel.fs .chartbox,#chartPanel.fs .rank{height:100%;max-height:none}
+#chartPanel.fs .rule{display:none}
+body.fs-lock{overflow:hidden}
+@media (max-width:1100px){#chartPanel.fs .cgrid{grid-template-columns:1fr;grid-template-rows:minmax(220px,1fr) 30%}}
+@media (max-width:760px),(max-height:560px){
+  #chartPanel.fs{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  #chartPanel.fs .ph .sub{display:none}
+  #chartPanel.fs .fsbar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+  #chartPanel.fs .fsbar .tg,#chartPanel.fs .fsbar .scrub{flex-wrap:nowrap;flex:none}
+  #chartPanel.fs .fsbar .seg{flex-wrap:nowrap}
+  #chartPanel.fs .fsbar .scrub input{width:140px;flex:none}
+  #chartPanel.fs .legend{margin:6px 0 4px;flex-wrap:nowrap;overflow-x:auto}
+  #chartPanel.fs .legend .seg{flex-wrap:nowrap;flex:none}
+}
+@media (max-height:560px) and (min-width:700px){
+  #chartPanel.fs .cgrid{grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr)}
+  #chartPanel.fs .ph h2{font-size:12px}
+}
 @media (max-width:1100px){.cgrid,.g2{grid-template-columns:1fr}.rank{height:auto;max-height:420px}.cards{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:640px){.chartbox{height:330px}h1{font-size:24px}.scrub{margin-left:0;width:100%}.scrub input{flex:1;width:auto}.status{align-items:flex-start}}
 </style>
@@ -168,17 +215,25 @@ td.rk{color:var(--dim)}
 
   <section class="cards" id="cards"></section>
 
-  <section class="panel">
+  <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance trong phiên</h2><div class="sub" id="chartSub">—</div></div>
-      <span class="pill acc" id="chartTag">MAIN SECTORS</span>
+      <span class="phr"><span class="pill acc" id="chartTag">MAIN SECTORS</span><button class="btn" id="fsBtn" title="Toàn màn hình (phím F)">⛶ Toàn màn hình</button></span>
     </div>
+    <div class="fsbar" id="fsBar"></div>
     <div class="legend" id="legend"></div>
     <div class="cgrid">
       <div class="chartbox" id="box"><canvas id="chart" tabindex="0" aria-label="Biểu đồ performance ngành trong phiên"></canvas><div class="tip" id="tip"></div></div>
-      <div class="rank"><div class="rh" id="rankH"></div><div class="sc"><table><thead><tr><th>#</th><th>Mã</th><th id="thVal">Perf</th><th title="Thay đổi 15 phút gần nhất (điểm %)">15′</th><th title="Thay đổi thứ hạng so với 30 phút trước">Δ hạng</th></tr></thead><tbody id="rankB"></tbody></table></div></div>
+      <div class="rank"><div class="dial">
+        <svg id="dialSvg" viewBox="0 0 128 128" tabindex="0" role="slider" aria-label="Vòng xoay thời gian: kéo vòng ngoài để nhảy giờ, xoay núm giữa để nhích từng phút"></svg>
+        <div class="dside">
+          <div class="dtime"><b id="dT">—</b><span>ET</span><span class="pill" id="dMode">—</span></div>
+          <div class="dlead" id="dLead"></div>
+          <div class="dbtn" id="dBtn"><button class="btn" data-s="start" title="Đầu khung">⏮</button><button class="btn" data-s="-15">−15′</button><button class="btn" data-s="-5">−5′</button><button class="btn" data-s="-1">−1′</button><button class="btn" data-s="1">+1′</button><button class="btn" data-s="5">+5′</button><button class="btn" data-s="15">+15′</button><button class="btn" data-s="live" title="Về thời điểm mới nhất">LIVE ⏭</button></div>
+        </div>
+      </div><div class="rh" id="rankH"></div><div class="sc"><table><thead><tr><th>#</th><th>Mã</th><th id="thVal">Perf</th><th title="Thay đổi 15 phút gần nhất (điểm %)">15′</th><th title="Thay đổi thứ hạng so với 30 phút trước">Δ hạng</th></tr></thead><tbody id="rankB"></tbody></table></div></div>
     </div>
-    <div class="rule">Rê chuột để xem mọi mã tại từng phút · <b>kéo chuột</b> trên chart để chọn khung giờ (perf tính lại từ đầu khung) · bấm để ghim thời điểm · bấm dòng trong bảng để thêm/bớt đường · phím ← → dời thời điểm, Esc bỏ khung.</div>
+    <div class="rule">Rê chuột để xem mọi mã tại từng phút · <b>kéo chuột</b> trên chart để chọn khung giờ (perf tính lại từ đầu khung) · bấm để ghim thời điểm · bấm dòng trong bảng để thêm/bớt đường · phím ← → dời thời điểm, Esc bỏ khung · <b>vòng xoay</b>: kéo vòng ngoài để nhảy giờ, xoay núm giữa / lăn chuột để nhích từng nến (Shift = 5), giữ nút ±1′ để chạy liên tục.</div>
   </section>
 
   <section class="panel">
@@ -201,6 +256,24 @@ td.rk{color:var(--dim)}
       <ul class="lead" id="lead"></ul>
     </section>
   </div>
+
+  <section class="panel" id="histPanel">
+    <div class="ph">
+      <div><h2>Lịch sử nhiều phiên</h2><div class="sub" id="hSub">Đang tải…</div></div>
+      <span class="pill acc" id="hTag">—</span>
+    </div>
+    <div class="hctl">
+      <span class="tg"><span class="lbl">Số phiên</span><div class="seg" id="hN"><button data-v="5">5</button><button data-v="10">10</button><button data-v="20">20</button><button data-v="999">Tất cả</button></div></span>
+      <span class="tg"><span class="lbl">Khung trong ngày</span><div class="seg" id="hW"><button data-v="">Cả ngày</button><button data-v="pre">Pre-market</button><button data-v="330-359">30′ đầu</button><button data-v="330-389">1h đầu</button><button data-v="330-479">Sáng</button><button data-v="480-719">Chiều</button><button data-v="660-719">1h cuối</button></div></span>
+      <span class="tg"><span class="lbl">Sắp xếp</span><div class="seg" id="hS"><button data-v="avg">Trung bình</button><button data-v="n1">Số lần #1</button><button data-v="last">Phiên mới nhất</button></div></span>
+    </div>
+    <div class="hsum" id="hSum"></div>
+    <div class="hscroll"><div class="hm hist" id="hHm"></div></div>
+    <div class="rule" id="hNote"></div>
+    <h2 style="margin:16px 0 0;color:var(--accent);font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:800">Rotation từng phiên</h2>
+    <div class="rots" id="hRots"></div>
+    <div class="rule" id="hRotNote"></div>
+  </section>
 
   <p class="rule">Nguồn: Yahoo Finance nến 1 phút (04:00–16:00 ET), build bởi GitHub Actions ~2 phút/lần trong phiên; ngày đã đóng cửa lưu ở nhánh <code>intraday-data</code> (giữ 90 ngày). Perf = giá / giá gốc − 1. RS vs SPY = Perf ETF − Perf SPY (điểm %), cùng giá gốc. Giờ New York.</p>
 </div>
@@ -232,8 +305,9 @@ const SRC = GH ? {
   liveRaw: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/live-data/intraday-live.json`,
   liveApi: `https://api.github.com/repos/${GH.o}/${GH.r}/contents/intraday-live.json?ref=live-data`,
   index: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/index.json`,
+  summary: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/summary.json`,
   day: (d) => `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/${d}.json`,
-} : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", day: (d) => `data/intraday/${d}.json` };
+} : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", summary: "data/intraday/summary.json", day: (d) => `data/intraday/${d}.json` };
 let apiLeft = 60;
 async function getJson(url, bust) {
   const r = await fetch(bust ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, { cache: bust ? "no-store" : "default" });
@@ -383,7 +457,7 @@ function drawStatic() {
     c.fillStyle = C.dim; c.fillText(fmt(zero ? 0 : v, step < 0.1 ? 2 : step < 1 ? 1 : 0, "%").replace("+0%", "0%"), PAD.l - 6, y);
   }
   // x ticks
-  const span = V.xb - V.xa, xstep = span <= 45 ? 5 : span <= 120 ? 15 : span <= 420 ? 30 : 60;
+  const span = V.xb - V.xa, ppm = (W - PAD.l - PAD.r) / Math.max(1, span), xstep = [5, 15, 30, 60, 120, 240].find((m) => m >= (span <= 45 ? 5 : span <= 120 ? 15 : span <= 420 ? 30 : 60) && m * ppm >= 46) || 240;
   c.textAlign = "center"; c.textBaseline = "top"; c.fillStyle = C.dim;
   for (let k = V.xa; k <= V.xb; k++) {
     if ((START_MIN + k) % xstep) continue;
@@ -490,7 +564,7 @@ cv.addEventListener("keydown", (e) => {
 function asofK() { return S.hover ?? (S.asof != null ? Math.min(S.asof, V.end) : V.end); }
 function renderSide() {
   const k = asofK();
-  if (V.end < V.xa) { $("#rankB").innerHTML = ""; $("#rankH").innerHTML = "<span>Chưa có dữ liệu</span>"; $("#cards").innerHTML = ""; return; }
+  if (V.end < V.xa) { $("#rankB").innerHTML = ""; $("#rankH").innerHTML = "<span>Chưa có dữ liệu</span>"; $("#cards").innerHTML = ""; renderDial(); return; }
   const rk = rankAt(V, k), prev = rankAt(V, Math.max(V.xa, k - 30));
   const prevRank = {}; prev.forEach(([t], i) => (prevRank[t] = i));
   $("#thVal").textContent = S.metric === "rs" ? "RS" : "Perf";
@@ -505,6 +579,7 @@ function renderSide() {
       + `<td class="num ${dr > 0 ? "up" : dr < 0 ? "dn" : "flat"}">${dr == null ? "—" : dr > 0 ? "▲" + dr : dr < 0 ? "▼" + -dr : "·"}</td></tr>`;
   });
   $("#rankB").innerHTML = h;
+  renderDial();
   // cards
   const top = rk[0], bot = rk[rk.length - 1], spy = V.perf("SPY", k), qqq = V.perf("QQQ", k), iwm = V.perf("IWM", k);
   const L = leaders();
@@ -665,6 +740,287 @@ $("#lead").addEventListener("click", (e) => {
   stopPlay(); S.asof = k; full();
 });
 
+// ---------------------------------------------------------------- multi-session history
+const HSTEP = 15, HN = (N - OPEN) / HSTEP;
+const HS = { n: 10, win: "", sort: "avg", sum: null, err: null };
+function sumOf(d) {
+  prep(d); const last = d.last_idx ?? N - 1, out = {};
+  for (const [t, r] of Object.entries(d.tickers)) {
+    const a = [r.pc, r.o ?? r.o2 ?? null, r.F[OPEN - 1]];
+    for (let j = 0; j < HN; j++) { const s0 = OPEN + HSTEP * j; a.push(s0 > last ? null : r.F[Math.min(s0 + HSTEP - 1, last)]); }
+    out[t] = a;
+  }
+  return out;
+}
+function histDays() {
+  const days = { ...(HS.sum?.days || {}) }, out = [];
+  for (const d of Object.keys(days)) out.push({ d, t: days[d].t, live: false });
+  if (live && !days[live.date]) out.push({ d: live.date, t: sumOf(live), live: live.session !== "closed" });
+  out.sort((a, b) => (a.d < b.d ? -1 : 1));
+  return out.slice(-HS.n);
+}
+function lastClose(a) { for (let j = a.length - 1; j >= 3; j--) if (a[j] != null) return a[j]; return null; }
+function hperf(day, t) {
+  const a = day.t[t]; if (!a) return null;
+  const [pc, o, pre] = a; let ref, end;
+  if (HS.win === "") { ref = S.base === "o" ? (o ?? pc) : (pc ?? o); end = lastClose(a); }
+  else if (HS.win === "pre") { ref = pc; end = pre; }
+  else {
+    const [w0, w1] = HS.win.split("-").map(Number), i0 = (w0 - OPEN) / HSTEP, i1 = (w1 + 1 - OPEN) / HSTEP - 1;
+    ref = i0 === 0 ? (o ?? a[3 - 1]) : a[3 + i0 - 1];
+    end = a[3 + i1]; if (end == null) { for (let j = 3 + i1; j >= 3 + i0; j--) if (a[j] != null) { end = a[j]; break; } }
+  }
+  return ref && end != null ? (end / ref - 1) * 100 : null;
+}
+function hval(day, t) { const p = hperf(day, t); if (S.metric !== "rs" || p == null) return p; const s = hperf(day, "SPY"); return s == null ? null : p - s; }
+function winMinutes() { if (HS.win === "") return 390; if (HS.win === "pre") return 330; const [a, b] = HS.win.split("-").map(Number); return b - a + 1; }
+function renderHist() {
+  const hm = $("#hHm");
+  if (!doc) return;
+  syncHist();
+  if (!HS.sum && !live) { $("#hSub").textContent = HS.err || "Đang tải…"; hm.innerHTML = ""; return; }
+  const days = histDays(), mem = members();
+  if (!days.length) { $("#hSub").textContent = "Chưa có phiên nào được lưu"; hm.innerHTML = ""; return; }
+  const winLbl = $("#hW button.on")?.textContent || "Cả ngày";
+  // per-day ranking
+  const n1 = {}, nl = {}, perDay = days.map((day) => {
+    const r = mem.map((t) => [t, hval(day, t)]).filter((x) => x[1] != null).sort((a, b) => b[1] - a[1]);
+    if (r.length) { n1[r[0][0]] = (n1[r[0][0]] || 0) + 1; const z = r[r.length - 1][0]; nl[z] = (nl[z] || 0) + 1; }
+    const rank = {}; r.forEach(([t], i) => (rank[t] = i + 1));
+    return { r, rank };
+  });
+  let rows = mem.map((t) => {
+    const cells = days.map((day) => hval(day, t)), ok = cells.filter((v) => v != null);
+    return { t, cells, avg: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null, n1: n1[t] || 0, nl: nl[t] || 0, last: cells[cells.length - 1] };
+  });
+  const key = HS.sort === "n1" ? (r) => r.n1 * 1000 + (r.avg ?? -999) : HS.sort === "last" ? (r) => r.last ?? -1e9 : (r) => r.avg ?? -1e9;
+  rows.sort((a, b) => key(b) - key(a));
+  const all = rows.flatMap((r) => r.cells).filter((v) => v != null).map(Math.abs).sort((a, b) => a - b);
+  const scale = Math.max(0.15, all[Math.floor(all.length * 0.95)] || 0.5);
+  HC = { mid: css("--hm-mid"), pos: css("--hm-pos"), neg: css("--hm-neg") };
+  const colW = days.length > 30 ? 34 : 0, showTxt = (box.clientWidth + 350 - 260) / days.length >= 42;
+  let h = `<div></div>` + days.map((day, j) => {
+    const [y, m, dd] = day.d.split("-"); const wd = dLabel(day.d).split(" ")[0];
+    return `<div class="h ${day.live ? "live" : ""} ${day.d === S.date ? "cur" : ""}" data-d="${day.d}" title="Mở phiên ${dLabel(day.d)}">${dd}/${m}<small>${day.live ? "live" : wd}</small></div>`;
+  }).join("") + `<div class="h" style="cursor:default">TB</div><div class="h" style="cursor:default" title="Số phiên đứng #1 / đứng bét">#1 · bét</div>`;
+  for (const r of rows) {
+    h += `<div class="n">${esc(r.t)} <small class="sub">${esc(doc.names[r.t] || "")}</small></div>`;
+    r.cells.forEach((v, j) => {
+      h += `<div class="c" data-t="${esc(r.t)}" data-j="${j}" style="background:${v == null ? "transparent" : heatColor(v, scale)};${v != null && Math.abs(v) / scale > 0.6 ? "color:#fff" : ""}">${showTxt && v != null ? fmt(v, Math.abs(v) >= 10 ? 0 : 1, "") : ""}</div>`;
+    });
+    h += `<div class="d num ${cls(r.avg)}">${fmt(r.avg, 2)}</div><div class="x num">${r.n1 ? `<b class="pos">${r.n1}</b>` : "·"} · ${r.nl ? `<b class="neg">${r.nl}</b>` : "·"}</div>`;
+  }
+  hm.style.gridTemplateColumns = `minmax(110px,170px) repeat(${days.length},minmax(${colW || 0}px,1fr)) 64px 62px`;
+  hm.style.minWidth = colW ? `${260 + days.length * (colW + 2)}px` : "";
+  hm.innerHTML = h; hm._days = days; hm._perDay = perDay;
+  const best = Object.entries(n1).sort((a, b) => b[1] - a[1])[0], worst = Object.entries(nl).sort((a, b) => b[1] - a[1])[0];
+  const avgTop = rows.slice().sort((a, b) => (b.avg ?? -1e9) - (a.avg ?? -1e9));
+  $("#hSub").textContent = `${days.length} phiên ${dLabel(days[0].d).slice(3)} → ${dLabel(days[days.length - 1].d).slice(3)} · ${S.metric === "rs" ? "RS vs SPY" : "perf"} · khung ${winLbl}${HS.win === "" ? (S.base === "o" ? " (từ mở cửa)" : " (từ đóng cửa hôm trước)") : ""}`;
+  $("#hTag").textContent = { main: "MAIN SECTORS", sub: "SUB-SECTIONS", all: "TẤT CẢ ETF" }[S.group];
+  const pill = (lbl, v) => `<span class="pill">${lbl}: <b style="color:var(--text)">${v}</b></span>`;
+  $("#hSum").innerHTML = [
+    best ? pill("#1 nhiều nhất", `${esc(best[0])} ${best[1]}/${days.length}`) : "",
+    worst ? pill("Bét nhiều nhất", `${esc(worst[0])} ${worst[1]}/${days.length}`) : "",
+    avgTop[0]?.avg != null ? pill("TB cao nhất", `${esc(avgTop[0].t)} ${fmt(avgTop[0].avg)}`) : "",
+    avgTop.length && avgTop[avgTop.length - 1].avg != null ? pill("TB thấp nhất", `${esc(avgTop[avgTop.length - 1].t)} ${fmt(avgTop[avgTop.length - 1].avg)}`) : "",
+  ].join("");
+  $("#hNote").textContent = `Mỗi ô = ${S.metric === "rs" ? "RS vs SPY" : "perf"} của ETF trong khung ${winLbl} của phiên đó. Màu bão hoà ở ±${scale.toFixed(2).replace(".", ",")}%. Bấm tiêu đề ngày để mở phiên đó ở chart phía trên.${HS.err ? " " + HS.err : ""}`;
+  // rotation per session
+  const f = Math.sqrt(winMinutes() / 390), th = { from: -1.0 * f, to: 0.5 * f, spread: 2.0 * f };
+  let ok = 0, cnt = 0, rh = "";
+  days.slice().reverse().forEach((day) => {
+    const r = mem.map((t) => [t, hperf(day, t)]).filter((x) => x[1] != null).sort((a, b) => a[1] - b[1]);
+    if (r.length < 2) return;
+    const lo = r[0], hi = r[r.length - 1], sp = hi[1] - lo[1], pass = lo[1] <= th.from && hi[1] >= th.to && sp >= th.spread;
+    if (!day.live) { cnt++; if (pass) ok++; }
+    const [, m, dd] = day.d.split("-");
+    rh += `<div class="rot" data-d="${day.d}" title="Mở phiên này"><span class="t">${dd}/${m}${day.live ? "…" : ""}</span>`
+      + `<div class="m"><b class="neg">${esc(lo[0])}</b> <small class="sub">${fmt(lo[1])}</small> → <b class="pos">${esc(hi[0])}</b><br><small class="sub">${fmt(hi[1])}</small></div>`
+      + `<span class="pill ${pass ? "ok" : "no"}">${pass ? "✓" : "✗"} ${sp.toFixed(2).replace(".", ",")}</span></div>`;
+  });
+  $("#hRots").innerHTML = rh;
+  const nn = (x) => x.toFixed(2).replace(".", ",");
+  $("#hRotNote").textContent = `${ok}/${cnt} phiên đạt. Xác nhận khi ETF nguồn ≤ −${nn(-th.from)}%, ETF đích ≥ +${nn(th.to)}%, spread ≥ ${nn(th.spread)} điểm trong khung ${winLbl}${f < 1 ? ` (ngưỡng ngày × √(${winMinutes()}/390))` : ""}. Perf tuyệt đối, mới nhất trước.`;
+}
+function syncHist() {
+  const on = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
+  on("#hN", HS.n); on("#hW", HS.win); on("#hS", HS.sort);
+}
+function openFromHist(d) {
+  if (HS.win && HS.win !== "pre") { const [a, b] = HS.win.split("-").map(Number); S.win = [a, b]; }
+  else if (HS.win === "pre") { S.pre = true; S.win = [0, OPEN - 1]; } else S.win = null;
+  loadDate(d); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+segBind("#hN", (b) => { HS.n = +b.dataset.v; renderHist(); });
+segBind("#hW", (b) => { HS.win = b.dataset.v; renderHist(); });
+segBind("#hS", (b) => { HS.sort = b.dataset.v; renderHist(); });
+$("#hHm").addEventListener("click", (e) => { const h = e.target.closest(".h[data-d]"); if (h) openFromHist(h.dataset.d); });
+$("#hRots").addEventListener("click", (e) => { const r = e.target.closest(".rot[data-d]"); if (r) openFromHist(r.dataset.d); });
+$("#hHm").addEventListener("pointermove", (e) => {
+  const c = e.target.closest(".c[data-t]"); if (!c) { tipbox.style.display = "none"; return; }
+  const hm = $("#hHm"), j = +c.dataset.j, day = hm._days[j], t = c.dataset.t, p = hperf(day, t), s = hperf(day, "SPY"), rk = hm._perDay[j].rank[t];
+  tipbox.innerHTML = `<b>${esc(t)}</b> · ${dLabel(day.d)}${day.live ? " (live)" : ""}<br>Perf <span class="num ${cls(p)}">${fmt(p)}</span> · SPY <span class="num ${cls(s)}">${fmt(s)}</span><br>RS <span class="num ${cls(p != null && s != null ? p - s : null)}">${p != null && s != null ? fmt(p - s, 2, " điểm") : "—"}</span>${rk ? ` · hạng ${rk}/${hm._perDay[j].r.length}` : ""}`;
+  tipbox.style.display = "block";
+  tipbox.style.left = clamp(e.clientX + 14, 4, innerWidth - tipbox.offsetWidth - 4) + "px";
+  tipbox.style.top = clamp(e.clientY + 14, 4, innerHeight - tipbox.offsetHeight - 4) + "px";
+});
+$("#hHm").addEventListener("pointerleave", () => (tipbox.style.display = "none"));
+async function loadSummary() {
+  try { HS.sum = await getJson(SRC.summary, true); HS.err = null; }
+  catch (e) {
+    // summary.json not built yet: assemble from the day files (slower, first 20 sessions)
+    const days = {};
+    await Promise.all(S.dates.filter((d) => d !== S.liveDate).slice(0, 20).map(async (d) => {
+      try { const x = cache.get(d) || prep(await getJson(SRC.day(d))); cache.set(d, x); days[d] = { t: sumOf(x) }; } catch (e2) { /* skip */ }
+    }));
+    HS.sum = { days }; HS.err = Object.keys(days).length ? null : "Chưa tải được lịch sử.";
+  }
+  renderHist();
+}
+
+// ---------------------------------------------------------------- time dial (spin to roll through the session)
+const dial = $("#dialSvg"), DC = 64, DR = 52, DA0 = -135, DA1 = 135;
+let jogAng = 0, dDrag = null, dialT = null;
+const dpt = (a, r) => [DC + r * Math.sin(a * Math.PI / 180), DC - r * Math.cos(a * Math.PI / 180)];
+const angK = (k) => DA0 + (DA1 - DA0) * (k - V.xa) / Math.max(1, V.xb - V.xa);
+function darc(a0, a1, r) {
+  if (a1 - a0 < 0.5) return "";
+  const [x0, y0] = dpt(a0, r), [x1, y1] = dpt(a1, r);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function renderDial() {
+  if (!V || V.end < V.xa) { dial.innerHTML = ""; $("#dT").textContent = "—"; $("#dLead").textContent = ""; $("#dMode").textContent = "—"; return; }
+  const k = asofK(), C = { line: css("--line2"), dim: css("--dim"), muted: css("--muted"), acc: css("--accent"), bg: css("--panel"), bg2: css("--panel2") };
+  let g = `<path d="${darc(DA0, DA1, DR)}" fill="none" stroke="${C.line}" stroke-width="7" stroke-linecap="round"/>`;
+  g += `<path d="${darc(DA0, angK(V.end), DR)}" fill="none" stroke="${C.muted}" stroke-opacity=".35" stroke-width="7" stroke-linecap="round"/>`;
+  g += `<path d="${darc(DA0, angK(k), DR)}" fill="none" stroke="${C.acc}" stroke-width="7" stroke-linecap="round"/>`;
+  const span = V.xb - V.xa, tick = span <= 60 ? 5 : span <= 180 ? 15 : 30;
+  for (let m = V.xa; m <= V.xb; m++) {
+    const mm = START_MIN + m; if (mm % tick) continue;
+    const a = angK(m), big = mm % (tick * 2) === 0, [x0, y0] = dpt(a, DR - 10), [x1, y1] = dpt(a, DR - (big ? 15 : 12.5));
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${C.dim}" stroke-width="${big ? 1.4 : 0.9}"/>`;
+  }
+  const lab = (m, txt) => { const [x, y] = dpt(angK(m), DR); return `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" font-size="8.5" fill="${C.dim}" text-anchor="middle" font-family="${css("--mono")}">${txt}</text>`; };
+  g += lab(V.xa, hhmm(V.xa)) + lab(V.xb, hhmm(V.xb + 1));
+  // knob with grip marks that turn as you spin
+  g += `<circle cx="${DC}" cy="${DC}" r="30" fill="${C.bg2}" stroke="${C.line}" stroke-width="1.5"/>`;
+  for (let i = 0; i < 16; i++) {
+    const a = jogAng + i * 22.5, [x0, y0] = dpt(a, 22), [x1, y1] = dpt(a, 27);
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${i ? C.dim : C.acc}" stroke-width="${i ? 1.2 : 2.2}" stroke-linecap="round"/>`;
+  }
+  g += `<text x="${DC}" y="${DC + 4}" font-size="11" font-weight="700" fill="${C.muted}" text-anchor="middle">↻</text>`;
+  const [hx, hy] = dpt(angK(k), DR);
+  g += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="7.5" fill="${C.acc}" stroke="${C.bg}" stroke-width="2.5"/>`;
+  dial.innerHTML = g;
+  dial.setAttribute("aria-valuetext", hhmm(k) + " ET");
+  $("#dT").textContent = hhmm(k);
+  const isLiveDoc = live && S.date === live.date && live.session !== "closed";
+  $("#dMode").textContent = S.hover != null ? "HOVER" : S.asof != null ? (S.playing ? "REPLAY" : "GHIM") : isLiveDoc ? "LIVE" : "CUỐI PHIÊN";
+  $("#dMode").className = "pill " + (S.asof == null && S.hover == null ? "acc" : "");
+  const rk = rankAt(V, k);
+  $("#dLead").innerHTML = rk.length ? `#1 <b>${esc(rk[0][0])}</b> <span class="num ${cls(rk[0][1])}">${fmt(rk[0][1])}</span> · bét <b>${esc(rk[rk.length - 1][0])}</b> <span class="num ${cls(rk[rk.length - 1][1])}">${fmt(rk[rk.length - 1][1])}</span>` : "";
+}
+function dialSet(k, buzz) {
+  k = clamp(Math.round(k), V.xa, V.end);
+  const cur = S.asof ?? V.end;
+  if (k === cur && S.asof != null) return;
+  stopPlay(); S.hover = null; S.asof = k;
+  if (buzz && navigator.vibrate) navigator.vibrate(3);
+  full(false);
+  clearTimeout(dialT); dialT = setTimeout(() => full(true), 450); // heatmap / history highlight once you stop
+}
+function dialLoc(e) { const r = dial.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 128, (e.clientY - r.top) / r.height * 128]; }
+const dialAng = (x, y) => Math.atan2(x - DC, -(y - DC)) * 180 / Math.PI;
+function kFromAng(a) { if (a > DA1 || a < DA0) a = a > 0 ? DA1 : DA0; return V.xa + (a - DA0) / (DA1 - DA0) * (V.xb - V.xa); }
+dial.addEventListener("pointerdown", (e) => {
+  if (!V || V.end < V.xa) return;
+  e.preventDefault(); dial.focus({ preventScroll: true });
+  const [x, y] = dialLoc(e), d = Math.hypot(x - DC, y - DC), a = dialAng(x, y);
+  dial.setPointerCapture(e.pointerId);
+  dDrag = { mode: d > 36 ? "ring" : "jog", last: a, acc: 0 };
+  if (dDrag.mode === "ring") dialSet(kFromAng(a));
+});
+dial.addEventListener("pointermove", (e) => {
+  if (!dDrag) return;
+  const [x, y] = dialLoc(e), a = dialAng(x, y);
+  if (dDrag.mode === "ring") { dialSet(kFromAng(a)); return; }
+  let da = a - dDrag.last; if (da > 180) da -= 360; if (da < -180) da += 360;
+  dDrag.last = a; jogAng += da; dDrag.acc += da;
+  const steps = Math.trunc(dDrag.acc / 6); // 6° = 1 candle → one full turn = 60 candles
+  if (steps) { dDrag.acc -= steps * 6; dialSet((S.asof ?? V.end) + steps * S.res, true); } else renderDial();
+});
+const dialUp = () => { if (dDrag) { dDrag = null; clearTimeout(dialT); full(true); } };
+dial.addEventListener("pointerup", dialUp); dial.addEventListener("pointercancel", dialUp);
+dial.addEventListener("wheel", (e) => {
+  if (!V || V.end < V.xa) return;
+  e.preventDefault();
+  const dir = (e.deltaY || e.deltaX) > 0 ? 1 : -1, step = (e.shiftKey ? 5 : 1) * S.res;
+  jogAng += dir * 6 * (e.shiftKey ? 5 : 1);
+  dialSet((S.asof ?? V.end) + dir * step, true);
+}, { passive: false });
+dial.addEventListener("keydown", (e) => {
+  if (!V) return;
+  const cur = S.asof ?? V.end, map = { ArrowRight: S.res, ArrowUp: S.res, ArrowLeft: -S.res, ArrowDown: -S.res, PageUp: 15, PageDown: -15 };
+  if (e.key in map) { e.preventDefault(); jogAng += Math.sign(map[e.key]) * 6; dialSet(cur + map[e.key]); }
+  else if (e.key === "Home") { e.preventDefault(); dialSet(V.xa); }
+  else if (e.key === "End") { e.preventDefault(); S.asof = null; full(true); }
+});
+// step buttons: tap = one step, hold = keep rolling
+let holdT = null;
+function dialStep(s) {
+  if (!V || V.end < V.xa) return;
+  if (s === "live") { stopPlay(); S.asof = null; full(true); return; }
+  if (s === "start") { dialSet(V.xa); return; }
+  jogAng += Math.sign(+s) * 6; dialSet((S.asof ?? V.end) + +s * (Math.abs(+s) === 1 ? S.res : 1));
+}
+$("#dBtn").addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("button[data-s]"); if (!b) return;
+  e.preventDefault(); const s = b.dataset.s; dialStep(s);
+  if (s === "live" || s === "start") return;
+  clearInterval(holdT); let n = 0;
+  holdT = setInterval(() => { if (++n > 4) dialStep(s); }, 75);
+});
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("#dBtn").addEventListener(ev, () => { if (holdT) { clearInterval(holdT); holdT = null; } }));
+
+// ---------------------------------------------------------------- full screen
+const panel = $("#chartPanel"), fsBar = $("#fsBar");
+const fsHome = []; // controls moved into the full-screen bar, with where they came from
+function fsMove(into) {
+  if (into) {
+    for (const id of ["#dateSel", "#grpSeg", "#metSeg", "#baseSeg", "#preSeg", "#resSeg", "#winSeg", "#playBtn"]) {
+      const el = $(id)?.closest(".tg, .scrub"); if (!el || el.closest("#fsBar")) continue;
+      fsHome.push([el, el.parentNode, el.nextSibling]); fsBar.appendChild(el);
+    }
+  } else {
+    while (fsHome.length) { const [el, par, next] = fsHome.pop(); par.insertBefore(el, next); }
+  }
+}
+function setFs(on) {
+  panel.classList.toggle("fs", on); document.body.classList.toggle("fs-lock", on);
+  fsMove(on);
+  $("#fsBtn").textContent = on ? "✕ Thoát" : "⛶ Toàn màn hình";
+  $("#fsBtn").title = on ? "Thoát toàn màn hình (Esc / F)" : "Toàn màn hình (phím F)";
+}
+async function toggleFs() {
+  const on = !panel.classList.contains("fs");
+  if (on) {
+    setFs(true);
+    try { if (panel.requestFullscreen) await panel.requestFullscreen({ navigationUI: "hide" }); else if (panel.webkitRequestFullscreen) panel.webkitRequestFullscreen(); } catch (e) { /* overlay mode */ }
+  } else {
+    if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    setFs(false);
+  }
+}
+$("#fsBtn").addEventListener("click", toggleFs);
+const onFsChange = () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && panel.classList.contains("fs")) setFs(false); };
+document.addEventListener("fullscreenchange", onFsChange);
+document.addEventListener("webkitfullscreenchange", onFsChange);
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFs(); }
+  else if (e.key === "Escape" && panel.classList.contains("fs") && !document.fullscreenElement) setFs(false);
+});
+
 // ---------------------------------------------------------------- controls
 function syncControls() {
   const on = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
@@ -688,7 +1044,7 @@ function syncControls() {
   $("#playBtn").textContent = S.playing ? "⏸ Dừng" : "▶ Replay";
   $("#chartTag").textContent = { main: "MAIN SECTORS", sub: "SUB-SECTIONS", all: "TẤT CẢ ETF" }[S.group];
 }
-const segBind = (sel, fn) => $(sel).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) fn(b); });
+function segBind(sel, fn) { $(sel).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) fn(b); }); }
 segBind("#grpSeg", (b) => { S.group = b.dataset.v; if (S.show === "pick") S.show = "top"; full(true); });
 segBind("#metSeg", (b) => { S.metric = b.dataset.v; full(true); });
 segBind("#baseSeg", (b) => { S.base = b.dataset.v; full(true); });
@@ -732,7 +1088,7 @@ function full(heavy) {
   if (!doc) return;
   V = buildView();
   drawStatic(); drawOverlay(); renderSide(); renderLegend(); syncControls();
-  if (heavy !== false) { renderHeat(); renderRot(); renderLeaders(); }
+  if (heavy !== false) { renderHeat(); renderRot(); renderLeaders(); renderHist(); }
   const k = asofK();
   $("#chartSub").textContent = `${dLabel(doc.date)} · ${S.metric === "rs" ? "RS vs SPY (điểm %)" : "perf lũy kế"} ${S.win ? `từ ${hhmm(S.win[0])} đến ${hhmm(S.win[1] + 1)}` : S.base === "o" ? "từ giá mở cửa 09:30" : "từ giá đóng cửa phiên trước"} · nến ${S.res} phút · ${V.mem.length} ETF${S.asof != null ? ` · ghim ${hhmm(k)}` : ""}`;
   writeHash();
@@ -802,6 +1158,7 @@ async function init() {
   if (!S.hashPre && live && S.date === live.date && live.session === "pre") S.pre = true;
   fillDates();
   await loadDate(S.date);
+  loadSummary();
 }
 let rzT = null;
 new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => { resize(); if (doc) full(true); }, 80); }).observe(box);
