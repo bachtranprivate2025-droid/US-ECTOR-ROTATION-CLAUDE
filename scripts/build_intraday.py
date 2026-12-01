@@ -6,6 +6,7 @@ session) for SPY/QQQ/IWM and every ETF in config/universe.json (11 main sectors 
 
   --live OUT.json        today's session so far (run every ~2 min by scripts/live_loop.py)
   --archive DIR          completed sessions of the last --days days → DIR/<YYYY-MM-DD>.json + DIR/index.json
+                         + DIR/summary.json (15-minute closes of every stored session)
   --mock                 synthetic prices, no network (offline test)
 
 Day file format
@@ -273,6 +274,37 @@ def run_archive(folder: Path, days: int, mock: bool, now: datetime, force: bool)
             dates.append(p.stem)
     write(folder / "index.json", {"updated": now.isoformat(timespec="seconds"), "dates": sorted(dates, reverse=True)})
     log(f"index: {len(dates)} sessions")
+    write_summary(folder, sorted(dates, reverse=True), now)
+
+
+SUM_STEP = 15                # summary.json: one close per 15 minutes of the regular session
+SUM_N = (N_SLOTS - OPEN_IDX) // SUM_STEP
+
+
+def summarize(doc: dict) -> dict:
+    """{ticker: [prev close, 09:30 open, last pre-market close, 26 closes at the end of each 15-min bucket]}"""
+    out = {}
+    for t, r in doc["tickers"].items():
+        f, p = [], None
+        for c in r["c"]:
+            p = c if c is not None else p
+            f.append(p)
+        out[t] = [r.get("pc"), r.get("o"), f[OPEN_IDX - 1]] + \
+                 [f[OPEN_IDX + SUM_STEP * j + SUM_STEP - 1] for j in range(SUM_N)]
+    return out
+
+
+def write_summary(folder: Path, dates: list[str], now: datetime) -> None:
+    """Compact multi-session file for the "Lịch sử nhiều phiên" panel (avoids loading every day file)."""
+    days = {}
+    for d in dates:
+        try:
+            days[d] = {"t": summarize(json.loads((folder / f"{d}.json").read_text("utf-8")))}
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! summary {d}: {e}")
+    write(folder / "summary.json", {"updated": now.isoformat(timespec="seconds"), "step": SUM_STEP,
+                                    "n": SUM_N, "dates": list(days), "days": days})
+    log(f"summary: {len(days)} sessions")
 
 
 def main() -> None:

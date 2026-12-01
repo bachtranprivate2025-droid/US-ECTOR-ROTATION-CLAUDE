@@ -17,6 +17,7 @@ Bản đồ performance ngành **theo từng phút** trong phiên, chọn đư�
 - Kéo chuột trên chart để chọn khung giờ (perf tính lại từ đầu khung), nút nhanh 30′ đầu / 1h đầu / Sáng / Chiều / 1h cuối
 - Bảng xếp hạng tại thời điểm rê chuột (15′ momentum, Δ hạng 30′), Replay cả phiên
 - Heatmap rotation 15′/30′/60′, thẻ rotation từng khung (ngưỡng ngày × √(phút/390)), lịch sử đổi ngôi #1
+- **Lịch sử nhiều phiên**: heatmap 5/10/20/tất cả phiên theo khung trong ngày (cả ngày, pre-market, 30′ đầu, 1h đầu, sáng, chiều, 1h cuối), số lần #1 / bét, rotation từng phiên — đọc `summary.json` (nến 15′ của mọi phiên đã lưu)
 
 Dữ liệu: `scripts/build_intraday.py` (Yahoo nến 1 phút, 04:00–16:00 ET).
 

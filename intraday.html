@@ -127,6 +127,13 @@ td.rk{color:var(--dim)}
 .lead .t{font-family:var(--mono);color:var(--muted);width:42px;flex:none}
 .empty{color:var(--dim);font-size:12.5px;padding:24px 0;text-align:center}
 .tipbox{position:fixed;pointer-events:none;background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:6px 9px;font-size:12px;display:none;z-index:9;box-shadow:0 6px 18px #0006}
+.hscroll{overflow-x:auto}
+.hm.hist .h small{display:block;font-weight:500;color:var(--dim);font-size:9.5px}
+.hm.hist .h.live{color:var(--accent)}
+.hm .x{height:22px;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;color:var(--muted)}
+.hsum{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.hctl .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
 @media (max-width:1100px){.cgrid,.g2{grid-template-columns:1fr}.rank{height:auto;max-height:420px}.cards{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:640px){.chartbox{height:330px}h1{font-size:24px}.scrub{margin-left:0;width:100%}.scrub input{flex:1;width:auto}.status{align-items:flex-start}}
 </style>
@@ -202,6 +209,24 @@ td.rk{color:var(--dim)}
     </section>
   </div>
 
+  <section class="panel" id="histPanel">
+    <div class="ph">
+      <div><h2>Lịch sử nhiều phiên</h2><div class="sub" id="hSub">Đang tải…</div></div>
+      <span class="pill acc" id="hTag">—</span>
+    </div>
+    <div class="hctl">
+      <span class="tg"><span class="lbl">Số phiên</span><div class="seg" id="hN"><button data-v="5">5</button><button data-v="10">10</button><button data-v="20">20</button><button data-v="999">Tất cả</button></div></span>
+      <span class="tg"><span class="lbl">Khung trong ngày</span><div class="seg" id="hW"><button data-v="">Cả ngày</button><button data-v="pre">Pre-market</button><button data-v="330-359">30′ đầu</button><button data-v="330-389">1h đầu</button><button data-v="330-479">Sáng</button><button data-v="480-719">Chiều</button><button data-v="660-719">1h cuối</button></div></span>
+      <span class="tg"><span class="lbl">Sắp xếp</span><div class="seg" id="hS"><button data-v="avg">Trung bình</button><button data-v="n1">Số lần #1</button><button data-v="last">Phiên mới nhất</button></div></span>
+    </div>
+    <div class="hsum" id="hSum"></div>
+    <div class="hscroll"><div class="hm hist" id="hHm"></div></div>
+    <div class="rule" id="hNote"></div>
+    <h2 style="margin:16px 0 0;color:var(--accent);font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:800">Rotation từng phiên</h2>
+    <div class="rots" id="hRots"></div>
+    <div class="rule" id="hRotNote"></div>
+  </section>
+
   <p class="rule">Nguồn: Yahoo Finance nến 1 phút (04:00–16:00 ET), build bởi GitHub Actions ~2 phút/lần trong phiên; ngày đã đóng cửa lưu ở nhánh <code>intraday-data</code> (giữ 90 ngày). Perf = giá / giá gốc − 1. RS vs SPY = Perf ETF − Perf SPY (điểm %), cùng giá gốc. Giờ New York.</p>
 </div>
 <div class="tipbox" id="tipbox"></div>
@@ -232,8 +257,9 @@ const SRC = GH ? {
   liveRaw: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/live-data/intraday-live.json`,
   liveApi: `https://api.github.com/repos/${GH.o}/${GH.r}/contents/intraday-live.json?ref=live-data`,
   index: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/index.json`,
+  summary: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/summary.json`,
   day: (d) => `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/${d}.json`,
-} : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", day: (d) => `data/intraday/${d}.json` };
+} : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", summary: "data/intraday/summary.json", day: (d) => `data/intraday/${d}.json` };
 let apiLeft = 60;
 async function getJson(url, bust) {
   const r = await fetch(bust ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, { cache: bust ? "no-store" : "default" });
@@ -665,6 +691,144 @@ $("#lead").addEventListener("click", (e) => {
   stopPlay(); S.asof = k; full();
 });
 
+// ---------------------------------------------------------------- multi-session history
+const HSTEP = 15, HN = (N - OPEN) / HSTEP;
+const HS = { n: 10, win: "", sort: "avg", sum: null, err: null };
+function sumOf(d) {
+  prep(d); const last = d.last_idx ?? N - 1, out = {};
+  for (const [t, r] of Object.entries(d.tickers)) {
+    const a = [r.pc, r.o ?? r.o2 ?? null, r.F[OPEN - 1]];
+    for (let j = 0; j < HN; j++) { const s0 = OPEN + HSTEP * j; a.push(s0 > last ? null : r.F[Math.min(s0 + HSTEP - 1, last)]); }
+    out[t] = a;
+  }
+  return out;
+}
+function histDays() {
+  const days = { ...(HS.sum?.days || {}) }, out = [];
+  for (const d of Object.keys(days)) out.push({ d, t: days[d].t, live: false });
+  if (live && !days[live.date]) out.push({ d: live.date, t: sumOf(live), live: live.session !== "closed" });
+  out.sort((a, b) => (a.d < b.d ? -1 : 1));
+  return out.slice(-HS.n);
+}
+function lastClose(a) { for (let j = a.length - 1; j >= 3; j--) if (a[j] != null) return a[j]; return null; }
+function hperf(day, t) {
+  const a = day.t[t]; if (!a) return null;
+  const [pc, o, pre] = a; let ref, end;
+  if (HS.win === "") { ref = S.base === "o" ? (o ?? pc) : (pc ?? o); end = lastClose(a); }
+  else if (HS.win === "pre") { ref = pc; end = pre; }
+  else {
+    const [w0, w1] = HS.win.split("-").map(Number), i0 = (w0 - OPEN) / HSTEP, i1 = (w1 + 1 - OPEN) / HSTEP - 1;
+    ref = i0 === 0 ? (o ?? a[3 - 1]) : a[3 + i0 - 1];
+    end = a[3 + i1]; if (end == null) { for (let j = 3 + i1; j >= 3 + i0; j--) if (a[j] != null) { end = a[j]; break; } }
+  }
+  return ref && end != null ? (end / ref - 1) * 100 : null;
+}
+function hval(day, t) { const p = hperf(day, t); if (S.metric !== "rs" || p == null) return p; const s = hperf(day, "SPY"); return s == null ? null : p - s; }
+function winMinutes() { if (HS.win === "") return 390; if (HS.win === "pre") return 330; const [a, b] = HS.win.split("-").map(Number); return b - a + 1; }
+function renderHist() {
+  const hm = $("#hHm");
+  if (!doc) return;
+  syncHist();
+  if (!HS.sum && !live) { $("#hSub").textContent = HS.err || "Đang tải…"; hm.innerHTML = ""; return; }
+  const days = histDays(), mem = members();
+  if (!days.length) { $("#hSub").textContent = "Chưa có phiên nào được lưu"; hm.innerHTML = ""; return; }
+  const winLbl = $("#hW button.on")?.textContent || "Cả ngày";
+  // per-day ranking
+  const n1 = {}, nl = {}, perDay = days.map((day) => {
+    const r = mem.map((t) => [t, hval(day, t)]).filter((x) => x[1] != null).sort((a, b) => b[1] - a[1]);
+    if (r.length) { n1[r[0][0]] = (n1[r[0][0]] || 0) + 1; const z = r[r.length - 1][0]; nl[z] = (nl[z] || 0) + 1; }
+    const rank = {}; r.forEach(([t], i) => (rank[t] = i + 1));
+    return { r, rank };
+  });
+  let rows = mem.map((t) => {
+    const cells = days.map((day) => hval(day, t)), ok = cells.filter((v) => v != null);
+    return { t, cells, avg: ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : null, n1: n1[t] || 0, nl: nl[t] || 0, last: cells[cells.length - 1] };
+  });
+  const key = HS.sort === "n1" ? (r) => r.n1 * 1000 + (r.avg ?? -999) : HS.sort === "last" ? (r) => r.last ?? -1e9 : (r) => r.avg ?? -1e9;
+  rows.sort((a, b) => key(b) - key(a));
+  const all = rows.flatMap((r) => r.cells).filter((v) => v != null).map(Math.abs).sort((a, b) => a - b);
+  const scale = Math.max(0.15, all[Math.floor(all.length * 0.95)] || 0.5);
+  HC = { mid: css("--hm-mid"), pos: css("--hm-pos"), neg: css("--hm-neg") };
+  const colW = days.length > 30 ? 34 : 0, showTxt = (box.clientWidth + 350 - 260) / days.length >= 42;
+  let h = `<div></div>` + days.map((day, j) => {
+    const [y, m, dd] = day.d.split("-"); const wd = dLabel(day.d).split(" ")[0];
+    return `<div class="h ${day.live ? "live" : ""} ${day.d === S.date ? "cur" : ""}" data-d="${day.d}" title="Mở phiên ${dLabel(day.d)}">${dd}/${m}<small>${day.live ? "live" : wd}</small></div>`;
+  }).join("") + `<div class="h" style="cursor:default">TB</div><div class="h" style="cursor:default" title="Số phiên đứng #1 / đứng bét">#1 · bét</div>`;
+  for (const r of rows) {
+    h += `<div class="n">${esc(r.t)} <small class="sub">${esc(doc.names[r.t] || "")}</small></div>`;
+    r.cells.forEach((v, j) => {
+      h += `<div class="c" data-t="${esc(r.t)}" data-j="${j}" style="background:${v == null ? "transparent" : heatColor(v, scale)};${v != null && Math.abs(v) / scale > 0.6 ? "color:#fff" : ""}">${showTxt && v != null ? fmt(v, Math.abs(v) >= 10 ? 0 : 1, "") : ""}</div>`;
+    });
+    h += `<div class="d num ${cls(r.avg)}">${fmt(r.avg, 2)}</div><div class="x num">${r.n1 ? `<b class="pos">${r.n1}</b>` : "·"} · ${r.nl ? `<b class="neg">${r.nl}</b>` : "·"}</div>`;
+  }
+  hm.style.gridTemplateColumns = `minmax(110px,170px) repeat(${days.length},minmax(${colW || 0}px,1fr)) 64px 62px`;
+  hm.style.minWidth = colW ? `${260 + days.length * (colW + 2)}px` : "";
+  hm.innerHTML = h; hm._days = days; hm._perDay = perDay;
+  const best = Object.entries(n1).sort((a, b) => b[1] - a[1])[0], worst = Object.entries(nl).sort((a, b) => b[1] - a[1])[0];
+  const avgTop = rows.slice().sort((a, b) => (b.avg ?? -1e9) - (a.avg ?? -1e9));
+  $("#hSub").textContent = `${days.length} phiên ${dLabel(days[0].d).slice(3)} → ${dLabel(days[days.length - 1].d).slice(3)} · ${S.metric === "rs" ? "RS vs SPY" : "perf"} · khung ${winLbl}${HS.win === "" ? (S.base === "o" ? " (từ mở cửa)" : " (từ đóng cửa hôm trước)") : ""}`;
+  $("#hTag").textContent = { main: "MAIN SECTORS", sub: "SUB-SECTIONS", all: "TẤT CẢ ETF" }[S.group];
+  const pill = (lbl, v) => `<span class="pill">${lbl}: <b style="color:var(--text)">${v}</b></span>`;
+  $("#hSum").innerHTML = [
+    best ? pill("#1 nhiều nhất", `${esc(best[0])} ${best[1]}/${days.length}`) : "",
+    worst ? pill("Bét nhiều nhất", `${esc(worst[0])} ${worst[1]}/${days.length}`) : "",
+    avgTop[0]?.avg != null ? pill("TB cao nhất", `${esc(avgTop[0].t)} ${fmt(avgTop[0].avg)}`) : "",
+    avgTop.length && avgTop[avgTop.length - 1].avg != null ? pill("TB thấp nhất", `${esc(avgTop[avgTop.length - 1].t)} ${fmt(avgTop[avgTop.length - 1].avg)}`) : "",
+  ].join("");
+  $("#hNote").textContent = `Mỗi ô = ${S.metric === "rs" ? "RS vs SPY" : "perf"} của ETF trong khung ${winLbl} của phiên đó. Màu bão hoà ở ±${scale.toFixed(2).replace(".", ",")}%. Bấm tiêu đề ngày để mở phiên đó ở chart phía trên.${HS.err ? " " + HS.err : ""}`;
+  // rotation per session
+  const f = Math.sqrt(winMinutes() / 390), th = { from: -1.0 * f, to: 0.5 * f, spread: 2.0 * f };
+  let ok = 0, cnt = 0, rh = "";
+  days.slice().reverse().forEach((day) => {
+    const r = mem.map((t) => [t, hperf(day, t)]).filter((x) => x[1] != null).sort((a, b) => a[1] - b[1]);
+    if (r.length < 2) return;
+    const lo = r[0], hi = r[r.length - 1], sp = hi[1] - lo[1], pass = lo[1] <= th.from && hi[1] >= th.to && sp >= th.spread;
+    if (!day.live) { cnt++; if (pass) ok++; }
+    const [, m, dd] = day.d.split("-");
+    rh += `<div class="rot" data-d="${day.d}" title="Mở phiên này"><span class="t">${dd}/${m}${day.live ? "…" : ""}</span>`
+      + `<div class="m"><b class="neg">${esc(lo[0])}</b> <small class="sub">${fmt(lo[1])}</small> → <b class="pos">${esc(hi[0])}</b><br><small class="sub">${fmt(hi[1])}</small></div>`
+      + `<span class="pill ${pass ? "ok" : "no"}">${pass ? "✓" : "✗"} ${sp.toFixed(2).replace(".", ",")}</span></div>`;
+  });
+  $("#hRots").innerHTML = rh;
+  const nn = (x) => x.toFixed(2).replace(".", ",");
+  $("#hRotNote").textContent = `${ok}/${cnt} phiên đạt. Xác nhận khi ETF nguồn ≤ −${nn(-th.from)}%, ETF đích ≥ +${nn(th.to)}%, spread ≥ ${nn(th.spread)} điểm trong khung ${winLbl}${f < 1 ? ` (ngưỡng ngày × √(${winMinutes()}/390))` : ""}. Perf tuyệt đối, mới nhất trước.`;
+}
+function syncHist() {
+  const on = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
+  on("#hN", HS.n); on("#hW", HS.win); on("#hS", HS.sort);
+}
+function openFromHist(d) {
+  if (HS.win && HS.win !== "pre") { const [a, b] = HS.win.split("-").map(Number); S.win = [a, b]; }
+  else if (HS.win === "pre") { S.pre = true; S.win = [0, OPEN - 1]; } else S.win = null;
+  loadDate(d); window.scrollTo({ top: 0, behavior: "smooth" });
+}
+segBind("#hN", (b) => { HS.n = +b.dataset.v; renderHist(); });
+segBind("#hW", (b) => { HS.win = b.dataset.v; renderHist(); });
+segBind("#hS", (b) => { HS.sort = b.dataset.v; renderHist(); });
+$("#hHm").addEventListener("click", (e) => { const h = e.target.closest(".h[data-d]"); if (h) openFromHist(h.dataset.d); });
+$("#hRots").addEventListener("click", (e) => { const r = e.target.closest(".rot[data-d]"); if (r) openFromHist(r.dataset.d); });
+$("#hHm").addEventListener("pointermove", (e) => {
+  const c = e.target.closest(".c[data-t]"); if (!c) { tipbox.style.display = "none"; return; }
+  const hm = $("#hHm"), j = +c.dataset.j, day = hm._days[j], t = c.dataset.t, p = hperf(day, t), s = hperf(day, "SPY"), rk = hm._perDay[j].rank[t];
+  tipbox.innerHTML = `<b>${esc(t)}</b> · ${dLabel(day.d)}${day.live ? " (live)" : ""}<br>Perf <span class="num ${cls(p)}">${fmt(p)}</span> · SPY <span class="num ${cls(s)}">${fmt(s)}</span><br>RS <span class="num ${cls(p != null && s != null ? p - s : null)}">${p != null && s != null ? fmt(p - s, 2, " điểm") : "—"}</span>${rk ? ` · hạng ${rk}/${hm._perDay[j].r.length}` : ""}`;
+  tipbox.style.display = "block";
+  tipbox.style.left = clamp(e.clientX + 14, 4, innerWidth - tipbox.offsetWidth - 4) + "px";
+  tipbox.style.top = clamp(e.clientY + 14, 4, innerHeight - tipbox.offsetHeight - 4) + "px";
+});
+$("#hHm").addEventListener("pointerleave", () => (tipbox.style.display = "none"));
+async function loadSummary() {
+  try { HS.sum = await getJson(SRC.summary, true); HS.err = null; }
+  catch (e) {
+    // summary.json not built yet: assemble from the day files (slower, first 20 sessions)
+    const days = {};
+    await Promise.all(S.dates.filter((d) => d !== S.liveDate).slice(0, 20).map(async (d) => {
+      try { const x = cache.get(d) || prep(await getJson(SRC.day(d))); cache.set(d, x); days[d] = { t: sumOf(x) }; } catch (e2) { /* skip */ }
+    }));
+    HS.sum = { days }; HS.err = Object.keys(days).length ? null : "Chưa tải được lịch sử.";
+  }
+  renderHist();
+}
+
 // ---------------------------------------------------------------- controls
 function syncControls() {
   const on = (sel, v) => document.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
@@ -688,7 +852,7 @@ function syncControls() {
   $("#playBtn").textContent = S.playing ? "⏸ Dừng" : "▶ Replay";
   $("#chartTag").textContent = { main: "MAIN SECTORS", sub: "SUB-SECTIONS", all: "TẤT CẢ ETF" }[S.group];
 }
-const segBind = (sel, fn) => $(sel).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) fn(b); });
+function segBind(sel, fn) { $(sel).addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) fn(b); }); }
 segBind("#grpSeg", (b) => { S.group = b.dataset.v; if (S.show === "pick") S.show = "top"; full(true); });
 segBind("#metSeg", (b) => { S.metric = b.dataset.v; full(true); });
 segBind("#baseSeg", (b) => { S.base = b.dataset.v; full(true); });
@@ -732,7 +896,7 @@ function full(heavy) {
   if (!doc) return;
   V = buildView();
   drawStatic(); drawOverlay(); renderSide(); renderLegend(); syncControls();
-  if (heavy !== false) { renderHeat(); renderRot(); renderLeaders(); }
+  if (heavy !== false) { renderHeat(); renderRot(); renderLeaders(); renderHist(); }
   const k = asofK();
   $("#chartSub").textContent = `${dLabel(doc.date)} · ${S.metric === "rs" ? "RS vs SPY (điểm %)" : "perf lũy kế"} ${S.win ? `từ ${hhmm(S.win[0])} đến ${hhmm(S.win[1] + 1)}` : S.base === "o" ? "từ giá mở cửa 09:30" : "từ giá đóng cửa phiên trước"} · nến ${S.res} phút · ${V.mem.length} ETF${S.asof != null ? ` · ghim ${hhmm(k)}` : ""}`;
   writeHash();
@@ -802,6 +966,7 @@ async function init() {
   if (!S.hashPre && live && S.date === live.date && live.session === "pre") S.pre = true;
   fillDates();
   await loadDate(S.date);
+  loadSummary();
 }
 let rzT = null;
 new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => { resize(); if (doc) full(true); }, 80); }).observe(box);
