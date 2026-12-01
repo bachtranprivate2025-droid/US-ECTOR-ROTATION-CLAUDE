@@ -90,6 +90,18 @@ html[data-theme="light"] .pill.ok{background:#e3f5ea;border-color:#9fd3b3} html[
 .tip .r span:first-child{display:inline-flex;align-items:center;gap:6px;font-weight:700}
 .tip i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .rank{border:1px solid var(--line);border-radius:4px;overflow:hidden;display:flex;flex-direction:column;height:440px;min-width:0}
+.dial{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel2)}
+#dialSvg{width:118px;height:118px;flex:none;touch-action:none;cursor:grab;outline:none;user-select:none;overflow:visible}
+#dialSvg:active{cursor:grabbing} #dialSvg:focus-visible{outline:2px solid var(--accent-b);outline-offset:2px;border-radius:6px}
+.dside{flex:1;min-width:0}
+.dtime{display:flex;align-items:baseline;gap:6px}
+.dtime b{font:800 26px/1 var(--mono);color:var(--accent);letter-spacing:-.02em}
+.dtime span:nth-child(2){color:var(--dim);font-size:11px;font-weight:700}
+.dtime .pill{margin-left:auto;font-size:10px;padding:2px 7px}
+.dlead{font-size:11.5px;color:var(--muted);margin:5px 0 6px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dlead b{color:var(--text)}
+.dbtn{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.dbtn .btn{padding:4px 0;font-size:11.5px;text-align:center;touch-action:manipulation}
 .rank .rh{padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
 .rank .rh b{color:var(--accent)}
 .rank .sc{overflow:auto;flex:1}
@@ -212,9 +224,16 @@ body.fs-lock{overflow:hidden}
     <div class="legend" id="legend"></div>
     <div class="cgrid">
       <div class="chartbox" id="box"><canvas id="chart" tabindex="0" aria-label="Biểu đồ performance ngành trong phiên"></canvas><div class="tip" id="tip"></div></div>
-      <div class="rank"><div class="rh" id="rankH"></div><div class="sc"><table><thead><tr><th>#</th><th>Mã</th><th id="thVal">Perf</th><th title="Thay đổi 15 phút gần nhất (điểm %)">15′</th><th title="Thay đổi thứ hạng so với 30 phút trước">Δ hạng</th></tr></thead><tbody id="rankB"></tbody></table></div></div>
+      <div class="rank"><div class="dial">
+        <svg id="dialSvg" viewBox="0 0 128 128" tabindex="0" role="slider" aria-label="Vòng xoay thời gian: kéo vòng ngoài để nhảy giờ, xoay núm giữa để nhích từng phút"></svg>
+        <div class="dside">
+          <div class="dtime"><b id="dT">—</b><span>ET</span><span class="pill" id="dMode">—</span></div>
+          <div class="dlead" id="dLead"></div>
+          <div class="dbtn" id="dBtn"><button class="btn" data-s="start" title="Đầu khung">⏮</button><button class="btn" data-s="-15">−15′</button><button class="btn" data-s="-5">−5′</button><button class="btn" data-s="-1">−1′</button><button class="btn" data-s="1">+1′</button><button class="btn" data-s="5">+5′</button><button class="btn" data-s="15">+15′</button><button class="btn" data-s="live" title="Về thời điểm mới nhất">LIVE ⏭</button></div>
+        </div>
+      </div><div class="rh" id="rankH"></div><div class="sc"><table><thead><tr><th>#</th><th>Mã</th><th id="thVal">Perf</th><th title="Thay đổi 15 phút gần nhất (điểm %)">15′</th><th title="Thay đổi thứ hạng so với 30 phút trước">Δ hạng</th></tr></thead><tbody id="rankB"></tbody></table></div></div>
     </div>
-    <div class="rule">Rê chuột để xem mọi mã tại từng phút · <b>kéo chuột</b> trên chart để chọn khung giờ (perf tính lại từ đầu khung) · bấm để ghim thời điểm · bấm dòng trong bảng để thêm/bớt đường · phím ← → dời thời điểm, Esc bỏ khung.</div>
+    <div class="rule">Rê chuột để xem mọi mã tại từng phút · <b>kéo chuột</b> trên chart để chọn khung giờ (perf tính lại từ đầu khung) · bấm để ghim thời điểm · bấm dòng trong bảng để thêm/bớt đường · phím ← → dời thời điểm, Esc bỏ khung · <b>vòng xoay</b>: kéo vòng ngoài để nhảy giờ, xoay núm giữa / lăn chuột để nhích từng nến (Shift = 5), giữ nút ±1′ để chạy liên tục.</div>
   </section>
 
   <section class="panel">
@@ -545,7 +564,7 @@ cv.addEventListener("keydown", (e) => {
 function asofK() { return S.hover ?? (S.asof != null ? Math.min(S.asof, V.end) : V.end); }
 function renderSide() {
   const k = asofK();
-  if (V.end < V.xa) { $("#rankB").innerHTML = ""; $("#rankH").innerHTML = "<span>Chưa có dữ liệu</span>"; $("#cards").innerHTML = ""; return; }
+  if (V.end < V.xa) { $("#rankB").innerHTML = ""; $("#rankH").innerHTML = "<span>Chưa có dữ liệu</span>"; $("#cards").innerHTML = ""; renderDial(); return; }
   const rk = rankAt(V, k), prev = rankAt(V, Math.max(V.xa, k - 30));
   const prevRank = {}; prev.forEach(([t], i) => (prevRank[t] = i));
   $("#thVal").textContent = S.metric === "rs" ? "RS" : "Perf";
@@ -560,6 +579,7 @@ function renderSide() {
       + `<td class="num ${dr > 0 ? "up" : dr < 0 ? "dn" : "flat"}">${dr == null ? "—" : dr > 0 ? "▲" + dr : dr < 0 ? "▼" + -dr : "·"}</td></tr>`;
   });
   $("#rankB").innerHTML = h;
+  renderDial();
   // cards
   const top = rk[0], bot = rk[rk.length - 1], spy = V.perf("SPY", k), qqq = V.perf("QQQ", k), iwm = V.perf("IWM", k);
   const L = leaders();
@@ -857,6 +877,110 @@ async function loadSummary() {
   }
   renderHist();
 }
+
+// ---------------------------------------------------------------- time dial (spin to roll through the session)
+const dial = $("#dialSvg"), DC = 64, DR = 52, DA0 = -135, DA1 = 135;
+let jogAng = 0, dDrag = null, dialT = null;
+const dpt = (a, r) => [DC + r * Math.sin(a * Math.PI / 180), DC - r * Math.cos(a * Math.PI / 180)];
+const angK = (k) => DA0 + (DA1 - DA0) * (k - V.xa) / Math.max(1, V.xb - V.xa);
+function darc(a0, a1, r) {
+  if (a1 - a0 < 0.5) return "";
+  const [x0, y0] = dpt(a0, r), [x1, y1] = dpt(a1, r);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
+function renderDial() {
+  if (!V || V.end < V.xa) { dial.innerHTML = ""; $("#dT").textContent = "—"; $("#dLead").textContent = ""; $("#dMode").textContent = "—"; return; }
+  const k = asofK(), C = { line: css("--line2"), dim: css("--dim"), muted: css("--muted"), acc: css("--accent"), bg: css("--panel"), bg2: css("--panel2") };
+  let g = `<path d="${darc(DA0, DA1, DR)}" fill="none" stroke="${C.line}" stroke-width="7" stroke-linecap="round"/>`;
+  g += `<path d="${darc(DA0, angK(V.end), DR)}" fill="none" stroke="${C.muted}" stroke-opacity=".35" stroke-width="7" stroke-linecap="round"/>`;
+  g += `<path d="${darc(DA0, angK(k), DR)}" fill="none" stroke="${C.acc}" stroke-width="7" stroke-linecap="round"/>`;
+  const span = V.xb - V.xa, tick = span <= 60 ? 5 : span <= 180 ? 15 : 30;
+  for (let m = V.xa; m <= V.xb; m++) {
+    const mm = START_MIN + m; if (mm % tick) continue;
+    const a = angK(m), big = mm % (tick * 2) === 0, [x0, y0] = dpt(a, DR - 10), [x1, y1] = dpt(a, DR - (big ? 15 : 12.5));
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${C.dim}" stroke-width="${big ? 1.4 : 0.9}"/>`;
+  }
+  const lab = (m, txt) => { const [x, y] = dpt(angK(m), DR); return `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" font-size="8.5" fill="${C.dim}" text-anchor="middle" font-family="${css("--mono")}">${txt}</text>`; };
+  g += lab(V.xa, hhmm(V.xa)) + lab(V.xb, hhmm(V.xb + 1));
+  // knob with grip marks that turn as you spin
+  g += `<circle cx="${DC}" cy="${DC}" r="30" fill="${C.bg2}" stroke="${C.line}" stroke-width="1.5"/>`;
+  for (let i = 0; i < 16; i++) {
+    const a = jogAng + i * 22.5, [x0, y0] = dpt(a, 22), [x1, y1] = dpt(a, 27);
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="${i ? C.dim : C.acc}" stroke-width="${i ? 1.2 : 2.2}" stroke-linecap="round"/>`;
+  }
+  g += `<text x="${DC}" y="${DC + 4}" font-size="11" font-weight="700" fill="${C.muted}" text-anchor="middle">↻</text>`;
+  const [hx, hy] = dpt(angK(k), DR);
+  g += `<circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="7.5" fill="${C.acc}" stroke="${C.bg}" stroke-width="2.5"/>`;
+  dial.innerHTML = g;
+  dial.setAttribute("aria-valuetext", hhmm(k) + " ET");
+  $("#dT").textContent = hhmm(k);
+  const isLiveDoc = live && S.date === live.date && live.session !== "closed";
+  $("#dMode").textContent = S.hover != null ? "HOVER" : S.asof != null ? (S.playing ? "REPLAY" : "GHIM") : isLiveDoc ? "LIVE" : "CUỐI PHIÊN";
+  $("#dMode").className = "pill " + (S.asof == null && S.hover == null ? "acc" : "");
+  const rk = rankAt(V, k);
+  $("#dLead").innerHTML = rk.length ? `#1 <b>${esc(rk[0][0])}</b> <span class="num ${cls(rk[0][1])}">${fmt(rk[0][1])}</span> · bét <b>${esc(rk[rk.length - 1][0])}</b> <span class="num ${cls(rk[rk.length - 1][1])}">${fmt(rk[rk.length - 1][1])}</span>` : "";
+}
+function dialSet(k, buzz) {
+  k = clamp(Math.round(k), V.xa, V.end);
+  const cur = S.asof ?? V.end;
+  if (k === cur && S.asof != null) return;
+  stopPlay(); S.hover = null; S.asof = k;
+  if (buzz && navigator.vibrate) navigator.vibrate(3);
+  full(false);
+  clearTimeout(dialT); dialT = setTimeout(() => full(true), 450); // heatmap / history highlight once you stop
+}
+function dialLoc(e) { const r = dial.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 128, (e.clientY - r.top) / r.height * 128]; }
+const dialAng = (x, y) => Math.atan2(x - DC, -(y - DC)) * 180 / Math.PI;
+function kFromAng(a) { if (a > DA1 || a < DA0) a = a > 0 ? DA1 : DA0; return V.xa + (a - DA0) / (DA1 - DA0) * (V.xb - V.xa); }
+dial.addEventListener("pointerdown", (e) => {
+  if (!V || V.end < V.xa) return;
+  e.preventDefault(); dial.focus({ preventScroll: true });
+  const [x, y] = dialLoc(e), d = Math.hypot(x - DC, y - DC), a = dialAng(x, y);
+  dial.setPointerCapture(e.pointerId);
+  dDrag = { mode: d > 36 ? "ring" : "jog", last: a, acc: 0 };
+  if (dDrag.mode === "ring") dialSet(kFromAng(a));
+});
+dial.addEventListener("pointermove", (e) => {
+  if (!dDrag) return;
+  const [x, y] = dialLoc(e), a = dialAng(x, y);
+  if (dDrag.mode === "ring") { dialSet(kFromAng(a)); return; }
+  let da = a - dDrag.last; if (da > 180) da -= 360; if (da < -180) da += 360;
+  dDrag.last = a; jogAng += da; dDrag.acc += da;
+  const steps = Math.trunc(dDrag.acc / 6); // 6° = 1 candle → one full turn = 60 candles
+  if (steps) { dDrag.acc -= steps * 6; dialSet((S.asof ?? V.end) + steps * S.res, true); } else renderDial();
+});
+const dialUp = () => { if (dDrag) { dDrag = null; clearTimeout(dialT); full(true); } };
+dial.addEventListener("pointerup", dialUp); dial.addEventListener("pointercancel", dialUp);
+dial.addEventListener("wheel", (e) => {
+  if (!V || V.end < V.xa) return;
+  e.preventDefault();
+  const dir = (e.deltaY || e.deltaX) > 0 ? 1 : -1, step = (e.shiftKey ? 5 : 1) * S.res;
+  jogAng += dir * 6 * (e.shiftKey ? 5 : 1);
+  dialSet((S.asof ?? V.end) + dir * step, true);
+}, { passive: false });
+dial.addEventListener("keydown", (e) => {
+  if (!V) return;
+  const cur = S.asof ?? V.end, map = { ArrowRight: S.res, ArrowUp: S.res, ArrowLeft: -S.res, ArrowDown: -S.res, PageUp: 15, PageDown: -15 };
+  if (e.key in map) { e.preventDefault(); jogAng += Math.sign(map[e.key]) * 6; dialSet(cur + map[e.key]); }
+  else if (e.key === "Home") { e.preventDefault(); dialSet(V.xa); }
+  else if (e.key === "End") { e.preventDefault(); S.asof = null; full(true); }
+});
+// step buttons: tap = one step, hold = keep rolling
+let holdT = null;
+function dialStep(s) {
+  if (!V || V.end < V.xa) return;
+  if (s === "live") { stopPlay(); S.asof = null; full(true); return; }
+  if (s === "start") { dialSet(V.xa); return; }
+  jogAng += Math.sign(+s) * 6; dialSet((S.asof ?? V.end) + +s * (Math.abs(+s) === 1 ? S.res : 1));
+}
+$("#dBtn").addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("button[data-s]"); if (!b) return;
+  e.preventDefault(); const s = b.dataset.s; dialStep(s);
+  if (s === "live" || s === "start") return;
+  clearInterval(holdT); let n = 0;
+  holdT = setInterval(() => { if (++n > 4) dialStep(s); }, 75);
+});
+["pointerup", "pointerleave", "pointercancel"].forEach((ev) => $("#dBtn").addEventListener(ev, () => { if (holdT) { clearInterval(holdT); holdT = null; } }));
 
 // ---------------------------------------------------------------- full screen
 const panel = $("#chartPanel"), fsBar = $("#fsBar");
