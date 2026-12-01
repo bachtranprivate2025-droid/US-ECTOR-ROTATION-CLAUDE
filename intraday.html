@@ -134,6 +134,34 @@ td.rk{color:var(--dim)}
 .hsum{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .hctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .hctl .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.phr{display:inline-flex;gap:8px;align-items:center}
+.fsbar{display:none}
+/* full screen chart panel (Fullscreen API, or fixed overlay where the API is missing, e.g. iPhone) */
+#chartPanel.fs{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;border:0;display:flex;flex-direction:column;
+  padding:12px 16px calc(10px + env(safe-area-inset-bottom));overflow:hidden;background:var(--panel)}
+#chartPanel:fullscreen{background:var(--panel)}
+#chartPanel.fs .fsbar{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#chartPanel.fs .fsbar .scrub{margin-left:auto}
+.fsbar .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+#chartPanel.fs .cgrid{flex:1;min-height:0}
+#chartPanel.fs .chartbox,#chartPanel.fs .rank{height:100%;max-height:none}
+#chartPanel.fs .rule{display:none}
+body.fs-lock{overflow:hidden}
+@media (max-width:1100px){#chartPanel.fs .cgrid{grid-template-columns:1fr;grid-template-rows:minmax(220px,1fr) 30%}}
+@media (max-width:760px),(max-height:560px){
+  #chartPanel.fs{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  #chartPanel.fs .ph .sub{display:none}
+  #chartPanel.fs .fsbar{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+  #chartPanel.fs .fsbar .tg,#chartPanel.fs .fsbar .scrub{flex-wrap:nowrap;flex:none}
+  #chartPanel.fs .fsbar .seg{flex-wrap:nowrap}
+  #chartPanel.fs .fsbar .scrub input{width:140px;flex:none}
+  #chartPanel.fs .legend{margin:6px 0 4px;flex-wrap:nowrap;overflow-x:auto}
+  #chartPanel.fs .legend .seg{flex-wrap:nowrap;flex:none}
+}
+@media (max-height:560px) and (min-width:700px){
+  #chartPanel.fs .cgrid{grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:minmax(0,1fr)}
+  #chartPanel.fs .ph h2{font-size:12px}
+}
 @media (max-width:1100px){.cgrid,.g2{grid-template-columns:1fr}.rank{height:auto;max-height:420px}.cards{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:640px){.chartbox{height:330px}h1{font-size:24px}.scrub{margin-left:0;width:100%}.scrub input{flex:1;width:auto}.status{align-items:flex-start}}
 </style>
@@ -175,11 +203,12 @@ td.rk{color:var(--dim)}
 
   <section class="cards" id="cards"></section>
 
-  <section class="panel">
+  <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance trong phiên</h2><div class="sub" id="chartSub">—</div></div>
-      <span class="pill acc" id="chartTag">MAIN SECTORS</span>
+      <span class="phr"><span class="pill acc" id="chartTag">MAIN SECTORS</span><button class="btn" id="fsBtn" title="Toàn màn hình (phím F)">⛶ Toàn màn hình</button></span>
     </div>
+    <div class="fsbar" id="fsBar"></div>
     <div class="legend" id="legend"></div>
     <div class="cgrid">
       <div class="chartbox" id="box"><canvas id="chart" tabindex="0" aria-label="Biểu đồ performance ngành trong phiên"></canvas><div class="tip" id="tip"></div></div>
@@ -409,7 +438,7 @@ function drawStatic() {
     c.fillStyle = C.dim; c.fillText(fmt(zero ? 0 : v, step < 0.1 ? 2 : step < 1 ? 1 : 0, "%").replace("+0%", "0%"), PAD.l - 6, y);
   }
   // x ticks
-  const span = V.xb - V.xa, xstep = span <= 45 ? 5 : span <= 120 ? 15 : span <= 420 ? 30 : 60;
+  const span = V.xb - V.xa, ppm = (W - PAD.l - PAD.r) / Math.max(1, span), xstep = [5, 15, 30, 60, 120, 240].find((m) => m >= (span <= 45 ? 5 : span <= 120 ? 15 : span <= 420 ? 30 : 60) && m * ppm >= 46) || 240;
   c.textAlign = "center"; c.textBaseline = "top"; c.fillStyle = C.dim;
   for (let k = V.xa; k <= V.xb; k++) {
     if ((START_MIN + k) % xstep) continue;
@@ -828,6 +857,45 @@ async function loadSummary() {
   }
   renderHist();
 }
+
+// ---------------------------------------------------------------- full screen
+const panel = $("#chartPanel"), fsBar = $("#fsBar");
+const fsHome = []; // controls moved into the full-screen bar, with where they came from
+function fsMove(into) {
+  if (into) {
+    for (const id of ["#dateSel", "#grpSeg", "#metSeg", "#baseSeg", "#preSeg", "#resSeg", "#winSeg", "#playBtn"]) {
+      const el = $(id)?.closest(".tg, .scrub"); if (!el || el.closest("#fsBar")) continue;
+      fsHome.push([el, el.parentNode, el.nextSibling]); fsBar.appendChild(el);
+    }
+  } else {
+    while (fsHome.length) { const [el, par, next] = fsHome.pop(); par.insertBefore(el, next); }
+  }
+}
+function setFs(on) {
+  panel.classList.toggle("fs", on); document.body.classList.toggle("fs-lock", on);
+  fsMove(on);
+  $("#fsBtn").textContent = on ? "✕ Thoát" : "⛶ Toàn màn hình";
+  $("#fsBtn").title = on ? "Thoát toàn màn hình (Esc / F)" : "Toàn màn hình (phím F)";
+}
+async function toggleFs() {
+  const on = !panel.classList.contains("fs");
+  if (on) {
+    setFs(true);
+    try { if (panel.requestFullscreen) await panel.requestFullscreen({ navigationUI: "hide" }); else if (panel.webkitRequestFullscreen) panel.webkitRequestFullscreen(); } catch (e) { /* overlay mode */ }
+  } else {
+    if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    setFs(false);
+  }
+}
+$("#fsBtn").addEventListener("click", toggleFs);
+const onFsChange = () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && panel.classList.contains("fs")) setFs(false); };
+document.addEventListener("fullscreenchange", onFsChange);
+document.addEventListener("webkitfullscreenchange", onFsChange);
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "f" || e.key === "F") { e.preventDefault(); toggleFs(); }
+  else if (e.key === "Escape" && panel.classList.contains("fs") && !document.fullscreenElement) setFs(false);
+});
 
 // ---------------------------------------------------------------- controls
 function syncControls() {
