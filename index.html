@@ -261,7 +261,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance ngành</h2><div class="sub" id="chartSub">15 phiên chính</div></div>
-      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="pill acc" id="chartTag">MAIN SECTORS</span></span>
+      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections · 48</button></span></span>
     </div>
     <div class="legend" id="legend"></div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
@@ -512,6 +512,8 @@ function pagesOf(series) {
   return out;
 }
 function renderChart() {
+  document.querySelectorAll("#chartGroup button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
+  $("chartGroup").lastElementChild.textContent = `Sub-sections · ${(S.data && S.data.sub || []).length || 48}`;
   const d = S.data; if (!d || typeof Chart === "undefined") { if (typeof Chart === "undefined") $("chartNote").textContent = "Không tải được Chart.js (kiểm tra kết nối)."; return; }
   const pre = preView(), T = TH();
   COLORS = isLight() ? COLORS_L : COLORS_D;
@@ -521,7 +523,6 @@ function renderChart() {
   const cur = pages[S.page];
   const labels = series[0].labels.slice();
   if (pre) labels.push(`${dmy(d.preMarket.date).slice(0, 5)} PRE`);
-  $("chartTag").textContent = tabLabel();
   $("chartSub").textContent = pre
     ? "15 phiên chính + điểm PRE hôm nay · đoạn nét đứt đang hình thành · cập nhật mỗi 60 giây theo nguồn"
     : `15 phiên chính đến ${dmy(d.asOf)} · performance lũy kế từ phiên đầu`;
@@ -865,6 +866,10 @@ $("modes").addEventListener("click", (e) => {
 });
 document.querySelector(".tabs").addEventListener("click", (e) => {
   const b = e.target.closest(".tab"); if (!b) return;
+  S.tab = b.dataset.tab; store.set("rot.tab", S.tab); S.page = 0; renderAll();
+});
+$("chartGroup").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || b.dataset.tab === S.tab) return;
   S.tab = b.dataset.tab; store.set("rot.tab", S.tab); S.page = 0; renderAll();
 });
 $("pager").addEventListener("click", (e) => {
