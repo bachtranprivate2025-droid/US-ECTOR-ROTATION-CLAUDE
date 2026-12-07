@@ -895,6 +895,7 @@ def pre_quote(bars: list[dict], prev_close: float, now: datetime, spy_bars: list
 # Index lines drawn on the performance chart (toggle "SPY + NQ"); NQ is tracked with QQQ, the cash
 # Nasdaq-100 ETF, so its sessions and pre-market quotes line up with the sector ETFs.
 INDEX_LINES = [("SPY", "SPY"), ("QQQ", "NQ")]
+LONG_N = 100  # sessions kept for the chart's long window (Yahoo daily range 6mo ≈ 125 sessions)
 
 
 # ---------------------------------------------------------------- main build
@@ -1041,6 +1042,20 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
 
     rot = {g: daily_rotations(items) for g, items in result.items() if items}
 
+    # ---- long window for the performance chart: cumulative % over SPY's last LONG_N sessions
+    long_dates = [b["date"] for b in spy[-LONG_N:]]
+    def long_perf(bars):
+        by = {b["date"]: b["adj"] for b in bars or []}
+        cl = [by.get(d2) for d2 in long_dates]
+        first = next((c for c in cl if c), None)
+        if first is None:
+            return None
+        return [rnd(pct(c, first), 3) if c else None for c in cl]
+    for items in result.values():
+        for x in items:
+            x["perfLong"] = long_perf(x.get("_daily"))
+    idx_long = {t: long_perf(daily.get(t)) for t, _ in INDEX_LINES}
+
     cov = {"daily": 0, "monthly": 0, "unavailable": 0}
     for items in result.values():
         for x in items:
@@ -1055,7 +1070,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         "source": "Yahoo Finance chart data + ETFIQ fund flows + TradingView earnings + Bybit instruments",
         "refreshSeconds": 60,
         "benchmark": benchmark,
-        "indices": [dict(line, pre=(pre_block["benchmark"] if t == bench else idx_pre.get(t)))
+        "datesLong": [ddmm(d2) for d2 in long_dates],
+        "indices": [dict(line, perfLong=idx_long.get(t), pre=(pre_block["benchmark"] if t == bench else idx_pre.get(t)))
                     for t, lab in INDEX_LINES for line in [index_line(t, lab)] if line],
         "preMarket": pre_block,
         "etfFlowSource": "ETFIQ Open Data",
