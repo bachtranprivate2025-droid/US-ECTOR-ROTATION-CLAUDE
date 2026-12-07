@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, time as dtime
+from datetime import datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
@@ -54,27 +54,46 @@ def publish(files: dict[str, str]) -> None:
         shutil.rmtree(d, ignore_errors=True)
 
 
+def next_open(now: datetime) -> datetime:
+    d = now.replace(hour=OPEN.hour, minute=OPEN.minute, second=0, microsecond=0)
+    if d <= now:
+        d += timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d
+
+
+def relay() -> None:
+    r = run(["gh", "workflow", "run", "live.yml", "--ref", os.environ.get("GITHUB_REF_NAME", "main")], timeout=60)
+    print("re-dispatched live loop:", r.returncode, r.stderr.strip()[-200:], flush=True)
+
+
 def main() -> int:
     start = time.time()
     out = os.path.join(tempfile.gettempdir(), "live", "rotation.json")
     intra = os.path.join(tempfile.gettempdir(), "live", "intraday-live.json")
     builds = fails = 0
+    archived = False
     while time.time() - start < BUDGET:
         now = datetime.now(NY)
         if not in_session(now):
-            # GitHub often fires the schedule early/late: if today's session has not started yet,
-            # wait for it instead of exiting (otherwise nothing runs until the next cron fires).
-            open_at = now.replace(hour=OPEN.hour, minute=OPEN.minute, second=0, microsecond=0)
-            wait = (open_at - now).total_seconds()
-            if now.weekday() < 5 and 0 < wait < BUDGET - (time.time() - start) - 600:
-                print(f"waiting {wait / 60:.0f} min for the session to open", flush=True)
-                time.sleep(wait + 5)
-                continue
-            print("outside session, stopping", flush=True)
-            if builds and now.weekday() < 5 and now.time() > CLOSE:
+            # GitHub's cron is unreliable (runs fire hours late or not at all), so the loop relays
+            # itself: wait for the next session if it opens within this job's budget, otherwise sleep
+            # out the budget and dispatch a fresh run that keeps waiting. One runner is always ready.
+            if builds and not archived and now.weekday() < 5 and now.time() > CLOSE:
                 r = run(["gh", "workflow", "run", "intraday-archive.yml", "--ref",
                          os.environ.get("GITHUB_REF_NAME", "main")], timeout=60)
                 print("dispatched intraday archive:", r.returncode, r.stderr.strip()[-200:], flush=True)
+                archived = True
+            wait = (next_open(now) - now).total_seconds()
+            remaining = BUDGET - (time.time() - start)
+            if wait < remaining - 600:
+                print(f"waiting {wait / 60:.0f} min for the session to open", flush=True)
+                time.sleep(wait + 5)
+                continue
+            print(f"next session in {wait / 3600:.1f} h, relaying after {remaining / 3600:.1f} h", flush=True)
+            time.sleep(max(0, remaining - 300))
+            relay()
             return 0
         t0 = time.time()
         try:
@@ -101,9 +120,7 @@ def main() -> int:
             fails += 1
             print(f"{datetime.now(NY):%H:%M:%S} ET build failed ({fails}): {ex}", flush=True)
         time.sleep(max(5, INTERVAL - (time.time() - t0)))
-    if in_session(datetime.now(NY)):
-        r = run(["gh", "workflow", "run", "live.yml", "--ref", os.environ.get("GITHUB_REF_NAME", "main")], timeout=60)
-        print("re-dispatched live loop:", r.returncode, r.stderr.strip()[-200:], flush=True)
+    relay()
     return 0
 
 

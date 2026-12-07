@@ -1,9 +1,9 @@
 name: Live data loop
 
-# One long-running job per trading day keeps rotation.json fresh every ~2 minutes on the
-# `live-data` branch (see scripts/live_loop.py). Several start times are listed only as backups
-# because GitHub's cron can drop runs; extra starts wait in the concurrency queue and exit at once
-# if the session is over.
+# One long-running job keeps rotation.json fresh every ~2 minutes on the `live-data` branch during
+# US trading hours (see scripts/live_loop.py). Between sessions the job waits and relays itself
+# (re-dispatch before the 6 h limit), because GitHub's cron fires hours late or not at all. The
+# cron times below are only backups; extra starts wait in the concurrency queue.
 on:
   workflow_dispatch:
   schedule:
