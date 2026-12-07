@@ -89,6 +89,7 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .wintools input[type=range]{flex:1;min-width:180px;accent-color:var(--accent);cursor:grab}
 .wintools input[type=range][disabled]{opacity:.35;cursor:default}
 .winlbl{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.idx-pair{display:inline-flex;gap:4px}
 .idx-btn{font-weight:600;opacity:.55}
 .idx-btn.on{opacity:1;border-color:var(--accent-b);color:var(--accent)}
 .lg.idx b{text-decoration:underline dotted}
@@ -268,7 +269,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance ngành</h2><div class="sub" id="chartSub">15 phiên chính</div></div>
-      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><button class="btn idx-btn" id="idxBtn" title="Hiện / ẩn đường SPY và NQ (QQQ) trên chart">SPY + NQ</button><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections</button></span></span>
+      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="idx-pair" id="idxBtns"><button class="btn idx-btn" data-i="SPY" title="Hiện / ẩn đường SPY">SPY</button><button class="btn idx-btn" data-i="NQ" title="Hiện / ẩn đường NQ (theo QQQ)">NQ</button></span><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections</button></span></span>
     </div>
     <div class="legend" id="legend"></div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
@@ -368,7 +369,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 };
 const S = { data: null, mode: store.get("rot.mode", "auto"), tab: store.get("rot.tab", "main"),
-            sortKey: null, sortDir: -1, page: 0, showIdx: store.get("rot.idx", "1") !== "0", win: +store.get("rot.win", "15") || 15, winEnd: null, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
+            sortKey: null, sortDir: -1, page: 0, showIdx: (() => { try { return Object.assign({ SPY: true, NQ: true }, JSON.parse(store.get("rot.idx2", "{}"))); } catch (e) { return { SPY: true, NQ: true }; } })(), win: +store.get("rot.win", "15") || 15, winEnd: null, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -533,8 +534,8 @@ function chartSeries() {
 const IDX_COLORS = { dark: { SPY: "#ffe066", NQ: "#ff5c5c" }, light: { SPY: "#b08900", NQ: "#c92a2a" } };
 function indexSeries() {
   const d = S.data, pre = preView();
-  if (!S.showIdx || !d || !Array.isArray(d.indices)) return [];
-  return d.indices.filter((x) => Array.isArray(x.perf15) && x.perf15.length).map((x) => lineOf(x, x.label, x.pre || {}, { idx: true }));
+  if (!d || !Array.isArray(d.indices)) return [];
+  return d.indices.filter((x) => S.showIdx[x.label] && Array.isArray(x.perf15) && x.perf15.length).map((x) => lineOf(x, x.label, x.pre || {}, { idx: true }));
 }
 function pagesOf(series) {
   const s = series.slice().sort((a, b) => b.latest - a.latest);
@@ -568,7 +569,7 @@ function renderChart() {
   else sc.disabled = true;
   $("winLbl").textContent = W ? (W.latest ? `đến phiên mới nhất · kéo trái để xem lùi` : `${W.N - 1 - W.e} phiên trước hiện tại`) : "";
   const idx = indexSeries(), IC = IDX_COLORS[isLight() ? "light" : "dark"];
-  $("idxBtn").classList.toggle("on", !!S.showIdx);
+  document.querySelectorAll("#idxBtns button").forEach((b) => b.classList.toggle("on", !!S.showIdx[b.dataset.i]));
   $("legend").innerHTML = cur.concat(idx).map((s, i) => {
     const late = s.status === "delayed" || s.status === "stale";
     const col = s.idx ? IC[s.t] : COLORS[i];
@@ -932,8 +933,10 @@ $("chart").addEventListener("wheel", (e) => {   // Shift + wheel (or trackpad si
   const step = Math.sign(e.deltaX || e.deltaY) * Math.max(1, Math.round(W.w / 10));
   const v = Math.max(W.w - 1, Math.min(W.N - 1, W.e + step)); S.winEnd = v >= W.N - 1 ? null : v; renderChart();
 }, { passive: false });
-$("idxBtn").addEventListener("click", () => {
-  S.showIdx = !S.showIdx; store.set("rot.idx", S.showIdx ? "1" : "0"); renderChart();
+$("idxBtns").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.showIdx[b.dataset.i] = !S.showIdx[b.dataset.i];
+  store.set("rot.idx2", JSON.stringify(S.showIdx)); renderChart();
 });
 $("chartGroup").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.dataset.tab === S.tab) return;
