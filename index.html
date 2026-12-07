@@ -85,6 +85,9 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .pager button:disabled{opacity:.35;cursor:default}
 
 /* leader map */
+.idx-btn{font-weight:600;opacity:.55}
+.idx-btn.on{opacity:1;border-color:var(--accent-b);color:var(--accent)}
+.lg.idx b{text-decoration:underline dotted}
 .live-btn{font-weight:600;border-color:var(--green);color:var(--green)}
 .live-btn[disabled]{opacity:.6;cursor:wait}
 .segs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -261,7 +264,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance ngành</h2><div class="sub" id="chartSub">15 phiên chính</div></div>
-      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections</button></span></span>
+      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><button class="btn idx-btn" id="idxBtn" title="Hiện / ẩn đường SPY và NQ (QQQ) trên chart">SPY + NQ</button><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections</button></span></span>
     </div>
     <div class="legend" id="legend"></div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
@@ -356,7 +359,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 };
 const S = { data: null, mode: store.get("rot.mode", "auto"), tab: store.get("rot.tab", "main"),
-            sortKey: null, sortDir: -1, page: 0, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
+            sortKey: null, sortDir: -1, page: 0, showIdx: store.get("rot.idx", "1") !== "0", leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -502,6 +505,16 @@ function chartSeries() {
     return { t: x.ticker, vals: x.perf15, pre: prePt, latest: prePt ?? last, asOf: q.asOf, status: q.status, labels: x.dates15 };
   });
 }
+const IDX_COLORS = { dark: { SPY: "#ffe066", NQ: "#ff5c5c" }, light: { SPY: "#b08900", NQ: "#c92a2a" } };
+function indexSeries() {
+  const d = S.data, pre = preView();
+  if (!S.showIdx || !d || !Array.isArray(d.indices)) return [];
+  return d.indices.filter((x) => Array.isArray(x.perf15) && x.perf15.length).map((x) => {
+    const last = x.perf15[x.perf15.length - 1], q = x.pre || {};
+    const prePt = pre && isNum(q.perf) && isNum(last) ? ((1 + last / 100) * (1 + q.perf / 100) - 1) * 100 : null;
+    return { t: x.label, vals: x.perf15, pre: prePt, latest: prePt ?? last, asOf: q.asOf, status: q.status, idx: true };
+  });
+}
 function pagesOf(series) {
   const s = series.slice().sort((a, b) => b.latest - a.latest);
   if (s.length <= PAGE) return [s];
@@ -526,9 +539,12 @@ function renderChart() {
   $("chartSub").textContent = pre
     ? "15 phiên chính + điểm PRE hôm nay · đoạn nét đứt đang hình thành · cập nhật mỗi 60 giây theo nguồn"
     : `15 phiên chính đến ${dmy(d.asOf)} · performance lũy kế từ phiên đầu`;
-  $("legend").innerHTML = cur.map((s, i) => {
+  const idx = indexSeries(), IC = IDX_COLORS[isLight() ? "light" : "dark"];
+  $("idxBtn").classList.toggle("on", !!S.showIdx);
+  $("legend").innerHTML = cur.concat(idx).map((s, i) => {
     const late = s.status === "delayed" || s.status === "stale";
-    return `<span class="lg"><i style="background:${COLORS[i]}"></i><b>${s.t}</b> <span class="${cls(s.latest)} num">${fp(s.latest)}</span>${pre && s.asOf ? ` <small>${etTime(s.asOf)}${late ? " · trễ" : ""}</small>` : ""}</span>`;
+    const col = s.idx ? IC[s.t] : COLORS[i];
+    return `<span class="lg${s.idx ? " idx" : ""}"><i style="background:${col}"></i><b>${s.t}</b> <span class="${cls(s.latest)} num">${fp(s.latest)}</span>${pre && s.asOf ? ` <small>${etTime(s.asOf)}${late ? " · trễ" : ""}</small>` : ""}</span>`;
   }).join("");
   $("chartNote").textContent = pre
     ? `Giá trị PRE là performance lũy kế nối tiếp cùng giá gốc của chart. Thời gian bên mỗi mã là giờ giá nguồn; dữ liệu có thể trễ. Lần tải: ${localStamp(S.loadedAt || new Date())}.`
@@ -540,7 +556,11 @@ function renderChart() {
     pointRadius: (c) => (pre && c.dataIndex === labels.length - 1 ? 4 : 0), pointHoverRadius: 4,
     spanGaps: false,
     segment: { borderDash: (c) => (pre && c.p1DataIndex === labels.length - 1 ? [5, 4] : undefined) },
-  }));
+  })).concat(idx.map((s) => ({
+    label: s.t, data: pre ? s.vals.concat([s.pre]) : s.vals,
+    borderColor: IC[s.t], backgroundColor: IC[s.t], borderWidth: 2.5, borderDash: [7, 4], tension: 0.3,
+    pointRadius: (c) => (pre && c.dataIndex === labels.length - 1 ? 4 : 0), pointHoverRadius: 4, spanGaps: false, order: -1,
+  })));
   const opts = {
     responsive: true, maintainAspectRatio: false, animation: false,
     interaction: { mode: "index", intersect: false },
@@ -869,6 +889,9 @@ $("modes").addEventListener("click", (e) => {
 document.querySelector(".tabs").addEventListener("click", (e) => {
   const b = e.target.closest(".tab"); if (!b) return;
   S.tab = b.dataset.tab; store.set("rot.tab", S.tab); S.page = 0; renderAll();
+});
+$("idxBtn").addEventListener("click", () => {
+  S.showIdx = !S.showIdx; store.set("rot.idx", S.showIdx ? "1" : "0"); renderChart();
 });
 $("chartGroup").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.dataset.tab === S.tab) return;

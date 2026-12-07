@@ -892,6 +892,11 @@ def pre_quote(bars: list[dict], prev_close: float, now: datetime, spy_bars: list
     return q
 
 
+# Index lines drawn on the performance chart (toggle "SPY + NQ"); NQ is tracked with QQQ, the cash
+# Nasdaq-100 ETF, so its sessions and pre-market quotes line up with the sector ETFs.
+INDEX_LINES = [("SPY", "SPY"), ("QQQ", "NQ")]
+
+
 # ---------------------------------------------------------------- main build
 def build(fetcher: LiveFetcher, now: datetime) -> dict:
     cfg = json.loads((ROOT / "config" / "universe.json").read_text("utf-8"))
@@ -906,8 +911,9 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
             ERRORS.append(f"{fn.__name__} {sym}: {ex}")
             return None
 
+    idx_t = [t for t, _ in INDEX_LINES if t != bench]
     with ThreadPoolExecutor(8) as pool:
-        daily = dict(zip(tickers, pool.map(lambda t: safe(fetcher.daily, t), tickers)))
+        daily = dict(zip(tickers + idx_t, pool.map(lambda t: safe(fetcher.daily, t), tickers + idx_t)))
     if now.hour * 60 + now.minute < 570:  # before the 09:30 open: today's daily bar is not a session yet
         today = now.date().isoformat()
         daily = {k: ([b for b in v if b["date"] < today] if v else v) for k, v in daily.items()}
@@ -978,6 +984,18 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
                  "perfW": rnd(pct(spy_c[-1], spy_c[-6])), "perfM": rnd(pct(spy_c[-1], spy_c[-22])),
                  "perf15": [rnd(pct(c, spy_c[-15])) for c in spy_c[-15:]]}
 
+    # ---- index lines for the performance chart (SPY + NQ via QQQ), aligned to SPY's 15 sessions
+    idx_pre = {}
+    def index_line(t, label):
+        bars = daily.get(t) or []
+        by = {b["date"]: b["adj"] for b in bars}
+        dates = [b["date"] for b in spy[-15:]]
+        cl = [by.get(d2) for d2 in dates]
+        if not bars or cl[0] is None or any(c is None for c in cl):
+            ERRORS.append(f"index line {t}: missing daily bars")
+            return None
+        return {"ticker": t, "label": label, "perfD": rnd(pct(cl[-1], cl[-2])), "perf15": [rnd(pct(c, cl[0])) for c in cl]}
+
     # ---- pre-market
     pre_block = {"date": now.date().isoformat(), "active": False, "benchmark": None,
                  "coverage": {"main": 0, "sub": 0}, "rotations": {"main": None, "sub": None},
@@ -993,6 +1011,10 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
             bq["rs"] = 0.0
         pre_block["benchmark"] = bq
         pre_block["active"] = bq["price"] is not None
+        for t in idx_t:
+            ib = safe(fetcher.intraday, t) or []
+            if daily.get(t):
+                idx_pre[t] = pre_quote(ib, daily[t][-1]["c"], now, spy_bars, spy_prev)
         for gname, items in result.items():
             for x in items:
                 x["pre"] = pre_quote(intr.get(x["ticker"]) or [], x["_daily"][-1]["c"], now,
@@ -1033,6 +1055,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         "source": "Yahoo Finance chart data + ETFIQ fund flows + TradingView earnings + Bybit instruments",
         "refreshSeconds": 60,
         "benchmark": benchmark,
+        "indices": [dict(line, pre=(pre_block["benchmark"] if t == bench else idx_pre.get(t)))
+                    for t, lab in INDEX_LINES for line in [index_line(t, lab)] if line],
         "preMarket": pre_block,
         "etfFlowSource": "ETFIQ Open Data",
         "etfFlowCoverage": cov,
