@@ -1025,6 +1025,66 @@
       ],
       "theme": "Định phí bảo hiểm, tổn thất thiên tai và lợi suất đầu tư",
       "earnings": "NYSE:PGR"
+    },
+    {
+      "ticker": "IBIT",
+      "name": "Bitcoin Spot (iShares)",
+      "stocks": [
+        "COIN",
+        "MSTR",
+        "HOOD",
+        "MARA"
+      ],
+      "theme": "Giá bitcoin, dòng tiền ETF bitcoin và khẩu vị rủi ro",
+      "earnings": "NASDAQ:COIN"
+    },
+    {
+      "ticker": "ETHA",
+      "name": "Ethereum Spot (iShares)",
+      "stocks": [
+        "COIN",
+        "BMNR",
+        "SBET",
+        "HOOD"
+      ],
+      "theme": "Giá ether, dòng tiền ETF ether và hoạt động on-chain",
+      "earnings": "NASDAQ:COIN"
+    },
+    {
+      "ticker": "BSOL",
+      "name": "Solana Staking (Bitwise)",
+      "stocks": [
+        "COIN",
+        "HOOD",
+        "DFDV",
+        "UPXI"
+      ],
+      "theme": "Giá Solana, staking yield và dòng tiền ETF altcoin",
+      "earnings": "NASDAQ:COIN"
+    },
+    {
+      "ticker": "WGMI",
+      "name": "Bitcoin Miners",
+      "stocks": [
+        "IREN",
+        "CIFR",
+        "CLSK",
+        "MARA"
+      ],
+      "theme": "Giá bitcoin, hashprice và hợp đồng AI/HPC của thợ đào",
+      "earnings": "NASDAQ:IREN"
+    },
+    {
+      "ticker": "BLOK",
+      "name": "Blockchain / Crypto Equities",
+      "stocks": [
+        "COIN",
+        "HOOD",
+        "MSTR",
+        "GLXY"
+      ],
+      "theme": "Khối lượng giao dịch crypto, quy định và giá bitcoin",
+      "earnings": "NASDAQ:COIN"
     }
   ],
   "bybitSnapshot": {

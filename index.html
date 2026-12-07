@@ -723,14 +723,15 @@ function renderFooter() {
 
 // ---------- leader map (kiểu Finbox)
 const LEAD_COLORS = { XLK: "#1f4f8a", XLF: "#2b6f5e", XLV: "#7a2f4f", XLY: "#8a5a1f", XLC: "#5a3f8a", XLI: "#4f5a66",
-  XLP: "#2f6f8a", XLE: "#7a3a1f", XLU: "#6f6f1f", XLRE: "#3f6f2f", XLB: "#6f4f3a" };
+  XLP: "#2f6f8a", XLE: "#7a3a1f", XLU: "#6f6f1f", XLRE: "#3f6f2f", XLB: "#6f4f3a", CRYPTO: "#8a6a10" };
 const LEAD_MIN = 60, LEAD_MAX = 5, SUB_TOP = 12;
 const SUB_PARENT = { SMH: "XLK", SOXX: "XLK", DRAM: "XLK", VGT: "XLK", IGV: "XLK", SKYY: "XLK", CLOU: "XLK", CIBR: "XLK", HACK: "XLK", BUG: "XLK",
   PNQI: "XLC", IYZ: "XLC", XTL: "XLC", KRE: "XLF", IAT: "XLF", IYG: "XLF", IAI: "XLF", IPAY: "XLF", HYG: "XLF",
   XBI: "XLV", IBB: "XLV", PJP: "XLV", IHI: "XLV", MDEV: "XLV", IHF: "XLV", IYC: "XLY", ONLN: "XLY", PEJ: "XLY", KXI: "XLP", PBJ: "XLP",
   XAR: "XLI", SHLD: "XLI", VIS: "XLI", IYT: "XLI", XTN: "XLI", JETS: "XLI", XOP: "XLE", OIH: "XLE", URNM: "XLE",
   ICLN: "XLU", TAN: "XLU", IDU: "XLU", IYR: "XLRE", VNQ: "XLRE", XME: "XLB", SLX: "XLB", GDX: "XLB", LIT: "XLB",
-  GDXJ: "XLB", COPX: "XLB", ARKK: "XLK", XRT: "XLY", XHB: "XLY", ITB: "XLY", ARKG: "XLV", ITA: "XLI", URA: "XLE", KBE: "XLF", PAVE: "XLI", KIE: "XLF" };
+  GDXJ: "XLB", COPX: "XLB", ARKK: "XLK", XRT: "XLY", XHB: "XLY", ITB: "XLY", ARKG: "XLV", ITA: "XLI", URA: "XLE", KBE: "XLF", PAVE: "XLI", KIE: "XLF",
+  IBIT: "CRYPTO", ETHA: "CRYPTO", BSOL: "CRYPTO", WGMI: "CRYPTO", BLOK: "CRYPTO" };
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
@@ -773,7 +774,7 @@ function renderLeaders() {
       return `<a class="lb${weak ? " weak" : ""}" style="background:${shade(base, i * 0.075)}" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.t)}" target="_blank" rel="noopener" title="${esc(r.t)}${r.bybit ? " · Bybit " + esc(r.bybit) : ""} · 1W ${fp(r.perfW)} · 1M ${fp(r.perfM)}">` +
         `${r.bybit ? `<span class="by">BYBIT</span>` : ""}<b>${esc(r.t)}</b><span class="lp ${cls(v)}">${fp(v, 1)}</span><span class="lr">RS ${isNum(rt(r)) ? rt(r) : "–"} · ${m === "multi" ? fn(rsv(r), 1) : fp(lrs(r), 1)}</span></a>`;
     }).join("");
-    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${x.ticker}</b>${esc(x.name)}${isSub && SUB_PARENT[x.ticker] ? `<small> · ${SUB_PARENT[x.ticker]}</small>` : ""}</div></div>`;
+    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${x.ticker}</b>${esc(x.name)}${isSub && SUB_PARENT[x.ticker] ? `<small> · ${SUB_PARENT[x.ticker] === "CRYPTO" ? "Crypto" : SUB_PARENT[x.ticker]}</small>` : ""}</div></div>`;
   }).join("");
   const uni = isSub ? `~${pool.length || "130"} cổ phiếu đại diện của ${rows.length} ETF sub-sector (mỗi ETF 2–4 mã)` : "~110 mã top holdings của 11 ETF ngành";
   $("leadNote").innerHTML = (isSub ? `Sub-sector${g === "sub12" ? ` (${SUB_TOP} nhóm hạng cao nhất)` : ""}, màu theo ngành mẹ; RS Rating tính riêng trong rổ sub-sector. ` : "") + (m === "perf"
