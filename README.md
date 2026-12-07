@@ -1,6 +1,6 @@
 # US Sector Rotation (Claude)
 
-Dashboard xoay vòng ngành Mỹ: 11 ETF sector chính + 48 ETF sub-section, có chế độ **Pre-market** và **Phiên chính**.
+Dashboard xoay vòng ngành Mỹ: 11 ETF sector chính + 60 ETF sub-section, có chế độ **Pre-market** và **Phiên chính**.
 
 - Performance ngày / 3D / 1W / 1M, RS vs SPY, điểm RS đa khung, Sức mạnh /5, nhãn Rotation
 - RS vs SPY 10 phiên, Relative RVOL, A/D proxy (price-volume)

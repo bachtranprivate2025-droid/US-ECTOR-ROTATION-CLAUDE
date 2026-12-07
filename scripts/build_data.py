@@ -577,7 +577,7 @@ def attach_leaders(items: list[dict], cfg_main: list[dict], stock_daily: dict, s
 SSGA_HOLDINGS = ("https://www.ssga.com/us/en/intermediary/library-content/products/fund-data/"
                  "etfs/us/holdings-daily-us-en-{t}.xlsx")
 SSGA_ETFS = {"XLK", "XLF", "XLV", "XLY", "XLC", "XLI", "XLE", "XLP", "XLU", "XLRE", "XLB",
-             "KRE", "XBI", "XAR", "XOP", "XME", "XTL", "XTN"}
+             "KRE", "XBI", "XAR", "XOP", "XME", "XTL", "XTN", "XRT", "XHB", "KBE", "KIE"}
 # Fallback for the 11 SPDR sectors (S&P 500 members only), first match wins, in this order.
 MAIN_KEYS = [
     ("XLRE", ["real estate"]),
@@ -637,7 +637,9 @@ SUB_KEYS = {
     "ICLN": ["alternative power"], "TAN": ["alternative power"],
     "IDU": ["electric utilities", "gas distributors", "water utilities"],
     "IYR": ["real estate investment trusts"], "VNQ": ["real estate investment trusts"],
-    "SLX": ["steel"], "GDX": ["precious metals"],
+    "SLX": ["steel"], "GDX": ["precious metals"], "GDXJ": ["precious metals"],
+    "COPX": ["other metals"], "ITB": ["homebuilding"], "ITA": ["aerospace"], "ARKG": ["biotechnology"],
+    "PAVE": ["engineering", "building products", "construction materials", "trucks/construction", "electrical products"],
 }
 BREADTH_MIN_MEMBERS = 5
 BREADTH_KEEP_DAYS = 30

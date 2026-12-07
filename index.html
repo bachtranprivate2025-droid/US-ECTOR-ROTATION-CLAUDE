@@ -261,7 +261,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance ngành</h2><div class="sub" id="chartSub">15 phiên chính</div></div>
-      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections · 48</button></span></span>
+      <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections</button></span></span>
     </div>
     <div class="legend" id="legend"></div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
@@ -284,7 +284,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
   <div class="toolbar">
     <nav class="tabs">
       <button class="tab on" data-tab="main" id="tabMain">Main Sectors · 11</button>
-      <button class="tab" data-tab="sub" id="tabSub">ETF Sub-sections · 48</button>
+      <button class="tab" data-tab="sub" id="tabSub">ETF Sub-sections</button>
     </nav>
     <div style="display:flex;gap:8px">
       <button class="btn" id="refresh">Cập nhật ngay</button>
@@ -513,7 +513,7 @@ function pagesOf(series) {
 }
 function renderChart() {
   document.querySelectorAll("#chartGroup button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
-  $("chartGroup").lastElementChild.textContent = `Sub-sections · ${(S.data && S.data.sub || []).length || 48}`;
+  $("chartGroup").lastElementChild.textContent = `Sub-sections · ${(S.data && S.data.sub || []).length || ""}`;
   const d = S.data; if (!d || typeof Chart === "undefined") { if (typeof Chart === "undefined") $("chartNote").textContent = "Không tải được Chart.js (kiểm tra kết nối)."; return; }
   const pre = preView(), T = TH();
   COLORS = isLight() ? COLORS_L : COLORS_D;
@@ -729,7 +729,8 @@ const SUB_PARENT = { SMH: "XLK", SOXX: "XLK", DRAM: "XLK", VGT: "XLK", IGV: "XLK
   PNQI: "XLC", IYZ: "XLC", XTL: "XLC", KRE: "XLF", IAT: "XLF", IYG: "XLF", IAI: "XLF", IPAY: "XLF", HYG: "XLF",
   XBI: "XLV", IBB: "XLV", PJP: "XLV", IHI: "XLV", MDEV: "XLV", IHF: "XLV", IYC: "XLY", ONLN: "XLY", PEJ: "XLY", KXI: "XLP", PBJ: "XLP",
   XAR: "XLI", SHLD: "XLI", VIS: "XLI", IYT: "XLI", XTN: "XLI", JETS: "XLI", XOP: "XLE", OIH: "XLE", URNM: "XLE",
-  ICLN: "XLU", TAN: "XLU", IDU: "XLU", IYR: "XLRE", VNQ: "XLRE", XME: "XLB", SLX: "XLB", GDX: "XLB", LIT: "XLB" };
+  ICLN: "XLU", TAN: "XLU", IDU: "XLU", IYR: "XLRE", VNQ: "XLRE", XME: "XLB", SLX: "XLB", GDX: "XLB", LIT: "XLB",
+  GDXJ: "XLB", COPX: "XLB", ARKK: "XLK", XRT: "XLY", XHB: "XLY", ITB: "XLY", ARKG: "XLV", ITA: "XLI", URA: "XLE", KBE: "XLF", PAVE: "XLI", KIE: "XLF" };
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k);
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
@@ -740,7 +741,7 @@ function renderLeaders() {
   const isSub = g !== "main", rows = (isSub ? d.sub : d.main) || [];
   document.querySelectorAll("#leadMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
   document.querySelectorAll("#leadGroup button").forEach((b) => b.classList.toggle("on", b.dataset.g === g));
-  $("leadSub").textContent = `${isSub ? (g === "sub12" ? `Sub-sector · top ${SUB_TOP} nhóm` : "Sub-sector · 48 nhóm") : "Main sectors"} · trái → phải: mạnh → yếu (theo hạng bảng) · trong cột: ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên`;
+  $("leadSub").textContent = `${isSub ? (g === "sub12" ? `Sub-sector · top ${SUB_TOP} nhóm` : `Sub-sector · ${rows.length} nhóm`) : "Main sectors"} · trái → phải: mạnh → yếu (theo hạng bảng) · trong cột: ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên`;
   const lp = (r) => (pre ? (r.pre || {}).perf : r.perfD);
   const lrt = (r) => (pre ? (r.pre || {}).rating : r.rating);
   const lrs = (r) => (pre ? (r.pre || {}).rs : r.rsD);
@@ -774,7 +775,7 @@ function renderLeaders() {
     }).join("");
     return `<div class="lcol">${head}${blocks}<div class="lname"><b>${x.ticker}</b>${esc(x.name)}${isSub && SUB_PARENT[x.ticker] ? `<small> · ${SUB_PARENT[x.ticker]}</small>` : ""}</div></div>`;
   }).join("");
-  const uni = isSub ? `~${pool.length || "130"} cổ phiếu đại diện của 48 ETF sub-sector (mỗi ETF 2–4 mã)` : "~110 mã top holdings của 11 ETF ngành";
+  const uni = isSub ? `~${pool.length || "130"} cổ phiếu đại diện của ${rows.length} ETF sub-sector (mỗi ETF 2–4 mã)` : "~110 mã top holdings của 11 ETF ngành";
   $("leadNote").innerHTML = (isSub ? `Sub-sector${g === "sub12" ? ` (${SUB_TOP} nhóm hạng cao nhất)` : ""}, màu theo ngành mẹ; RS Rating tính riêng trong rổ sub-sector. ` : "") + (m === "perf"
     ? `Biến động giá: ngành xếp theo Perf ${pre ? "pre-market" : "hôm nay"}, trong cột xếp theo % tăng giá (tối đa ${LEAD_MAX} mã).`
     : m === "multi"
