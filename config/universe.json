@@ -289,19 +289,6 @@
       "earningsFallback": "2026-11-17"
     },
     {
-      "ticker": "SOXX",
-      "name": "Semiconductors",
-      "stocks": [
-        "NVDA",
-        "AVGO",
-        "AMD",
-        "QCOM"
-      ],
-      "theme": "AI capex, HBM/DRAM pricing và guidance bán dẫn",
-      "earnings": "NASDAQ:NVDA",
-      "earningsFallback": "2026-11-17"
-    },
-    {
       "ticker": "DRAM",
       "name": "Memory / AI Infrastructure",
       "stocks": [
@@ -315,19 +302,6 @@
       "earningsFallback": "2026-12-23"
     },
     {
-      "ticker": "VGT",
-      "name": "Broad Technology",
-      "stocks": [
-        "NVDA",
-        "AAPL",
-        "MSFT",
-        "AVGO"
-      ],
-      "theme": "AI monetization, cloud growth và earnings công nghệ",
-      "earnings": "NASDAQ:NVDA",
-      "earningsFallback": "2026-11-17"
-    },
-    {
       "ticker": "IGV",
       "name": "Software / Cloud",
       "stocks": [
@@ -339,32 +313,6 @@
       "theme": "AI monetization, cloud growth và earnings công nghệ",
       "earnings": "NASDAQ:MSFT",
       "earningsFallback": "2027-01-26"
-    },
-    {
-      "ticker": "SKYY",
-      "name": "Cloud Infrastructure",
-      "stocks": [
-        "ORCL",
-        "MSFT",
-        "AMZN",
-        "GOOGL"
-      ],
-      "theme": "AI monetization, cloud growth và earnings công nghệ",
-      "earnings": "NYSE:ORCL",
-      "earningsFallback": "2026-12-14"
-    },
-    {
-      "ticker": "CLOU",
-      "name": "Cloud Computing",
-      "stocks": [
-        "NET",
-        "WIX",
-        "CRM",
-        "ZM"
-      ],
-      "theme": "AI monetization, cloud growth và earnings công nghệ",
-      "earnings": "NYSE:NET",
-      "earningsFallback": "2027-02-11"
     },
     {
       "ticker": "PNQI",
@@ -393,51 +341,12 @@
       "earningsFallback": "2026-12-01"
     },
     {
-      "ticker": "HACK",
-      "name": "Cybersecurity Broad",
-      "stocks": [
-        "PANW",
-        "CRWD",
-        "CSCO",
-        "AVGO"
-      ],
-      "theme": "Security budgets, ARR/billings và hợp đồng chính phủ",
-      "earnings": "NASDAQ:PANW",
-      "earningsFallback": "2026-11-18"
-    },
-    {
-      "ticker": "BUG",
-      "name": "Cybersecurity Growth",
-      "stocks": [
-        "PANW",
-        "CRWD",
-        "FTNT",
-        "ZS"
-      ],
-      "theme": "Security budgets, ARR/billings và hợp đồng chính phủ",
-      "earnings": "NASDAQ:PANW",
-      "earningsFallback": "2026-11-18"
-    },
-    {
       "ticker": "IYZ",
       "name": "Telecom",
       "stocks": [
         "TMUS",
         "VZ",
         "T"
-      ],
-      "theme": "Capex mạng, ARPU, spectrum và lãi suất",
-      "earnings": "NASDAQ:TMUS",
-      "earningsFallback": "2027-02-03"
-    },
-    {
-      "ticker": "XTL",
-      "name": "Telecom Equal Weight",
-      "stocks": [
-        "TMUS",
-        "CSCO",
-        "MSI",
-        "CIEN"
       ],
       "theme": "Capex mạng, ARPU, spectrum và lãi suất",
       "earnings": "NASDAQ:TMUS",
@@ -457,32 +366,6 @@
       "earningsFallback": "2027-01-20"
     },
     {
-      "ticker": "IAT",
-      "name": "Regional Banks Large Cap",
-      "stocks": [
-        "PNC",
-        "USB",
-        "TFC",
-        "MTB"
-      ],
-      "theme": "Đường cong lợi suất, tín dụng, NIM và payment volume",
-      "earnings": "NYSE:PNC",
-      "earningsFallback": "2027-01-15"
-    },
-    {
-      "ticker": "IYG",
-      "name": "Financial Services",
-      "stocks": [
-        "JPM",
-        "V",
-        "MA",
-        "BAC"
-      ],
-      "theme": "Đường cong lợi suất, tín dụng, NIM và payment volume",
-      "earnings": "NYSE:JPM",
-      "earningsFallback": "2027-01-14"
-    },
-    {
       "ticker": "IAI",
       "name": "Broker-Dealers / Exchanges",
       "stocks": [
@@ -494,19 +377,6 @@
       "theme": "Đường cong lợi suất, tín dụng, NIM và payment volume",
       "earnings": "NYSE:GS",
       "earningsFallback": "2027-01-14"
-    },
-    {
-      "ticker": "IPAY",
-      "name": "Digital Payments",
-      "stocks": [
-        "V",
-        "MA",
-        "AXP",
-        "PYPL"
-      ],
-      "theme": "Đường cong lợi suất, tín dụng, NIM và payment volume",
-      "earnings": "NYSE:V",
-      "earningsFallback": "2027-01-28"
     },
     {
       "ticker": "HYG",
@@ -568,19 +438,6 @@
       "earningsFallback": "2027-01-26"
     },
     {
-      "ticker": "MDEV",
-      "name": "Medical Devices Growth",
-      "stocks": [
-        "BSX",
-        "ISRG",
-        "SYK",
-        "EW"
-      ],
-      "theme": "FDA/clinical data, reimbursement và earnings healthcare",
-      "earnings": "NYSE:BSX",
-      "earningsFallback": "2027-02-03"
-    },
-    {
       "ticker": "IHF",
       "name": "Healthcare Providers",
       "stocks": [
@@ -591,32 +448,6 @@
       "theme": "FDA/clinical data, reimbursement và earnings healthcare",
       "earnings": "NYSE:UNH",
       "earningsFallback": "2027-01-20"
-    },
-    {
-      "ticker": "IYC",
-      "name": "Retail / Leisure",
-      "stocks": [
-        "AMZN",
-        "HD",
-        "MCD",
-        "NKE"
-      ],
-      "theme": "Retail sales, CPI, sức mua và earnings tiêu dùng",
-      "earnings": "NASDAQ:AMZN",
-      "earningsFallback": "2027-02-04"
-    },
-    {
-      "ticker": "ONLN",
-      "name": "Online Retail",
-      "stocks": [
-        "AMZN",
-        "WMT",
-        "EBAY",
-        "ETSY"
-      ],
-      "theme": "Retail sales, CPI, sức mua và earnings tiêu dùng",
-      "earnings": "NASDAQ:AMZN",
-      "earningsFallback": "2027-02-04"
     },
     {
       "ticker": "PEJ",
@@ -630,32 +461,6 @@
       "theme": "Retail sales, CPI, sức mua và earnings tiêu dùng",
       "earnings": "NASDAQ:NFLX",
       "earningsFallback": "2027-01-26"
-    },
-    {
-      "ticker": "KXI",
-      "name": "Consumer Staples / Food",
-      "stocks": [
-        "WMT",
-        "COST",
-        "PG",
-        "KO"
-      ],
-      "theme": "Retail sales, CPI, sức mua và earnings tiêu dùng",
-      "earnings": "NASDAQ:WMT",
-      "earningsFallback": "2026-11-19"
-    },
-    {
-      "ticker": "PBJ",
-      "name": "Food & Beverage",
-      "stocks": [
-        "COST",
-        "WMT",
-        "KO",
-        "PEP"
-      ],
-      "theme": "Retail sales, CPI, sức mua và earnings tiêu dùng",
-      "earnings": "NASDAQ:COST",
-      "earningsFallback": "2026-12-10"
     },
     {
       "ticker": "XAR",
@@ -684,18 +489,6 @@
       "earningsFallback": "2027-02-17"
     },
     {
-      "ticker": "VIS",
-      "name": "Industrials / Machinery",
-      "stocks": [
-        "GE",
-        "CAT",
-        "RTX"
-      ],
-      "theme": "Earnings, guidance và xu hướng dòng tiền của nhóm",
-      "earnings": "NYSE:GE",
-      "earningsFallback": "2027-01-21"
-    },
-    {
       "ticker": "IYT",
       "name": "Transportation",
       "stocks": [
@@ -707,19 +500,6 @@
       "theme": "Giá nhiên liệu, nhu cầu vận tải và pricing/yield",
       "earnings": "NYSE:UBER",
       "earningsFallback": "2027-02-10"
-    },
-    {
-      "ticker": "XTN",
-      "name": "Transportation Equal Weight",
-      "stocks": [
-        "UAL",
-        "DAL",
-        "FDX",
-        "JBHT"
-      ],
-      "theme": "Giá nhiên liệu, nhu cầu vận tải và pricing/yield",
-      "earnings": "NASDAQ:UAL",
-      "earningsFallback": "2027-01-20"
     },
     {
       "ticker": "JETS",
@@ -759,19 +539,6 @@
       "earningsFallback": "2027-01-15"
     },
     {
-      "ticker": "URNM",
-      "name": "Uranium Miners",
-      "stocks": [
-        "CCJ",
-        "UEC",
-        "NXE",
-        "LEU"
-      ],
-      "theme": "Giá uranium, hợp đồng utility và chính sách hạt nhân",
-      "earnings": "NYSE:CCJ",
-      "earningsFallback": "2027-02-12"
-    },
-    {
       "ticker": "ICLN",
       "name": "Clean Energy / Solar",
       "stocks": [
@@ -782,56 +549,6 @@
       "theme": "Lãi suất, chính sách năng lượng và nhu cầu điện sạch",
       "earnings": "NASDAQ:FSLR",
       "earningsFallback": "2027-03-02"
-    },
-    {
-      "ticker": "TAN",
-      "name": "Solar Energy",
-      "stocks": [
-        "FSLR",
-        "NXT",
-        "ENPH",
-        "RUN"
-      ],
-      "theme": "Lãi suất, chính sách năng lượng và nhu cầu điện sạch",
-      "earnings": "NASDAQ:FSLR",
-      "earningsFallback": "2027-03-02"
-    },
-    {
-      "ticker": "IDU",
-      "name": "Utilities / Power",
-      "stocks": [
-        "VST",
-        "NEE",
-        "SO"
-      ],
-      "theme": "Lợi suất trái phiếu, lãi suất và nhu cầu điện data center",
-      "earnings": "NYSE:VST",
-      "earningsFallback": "2027-03-03"
-    },
-    {
-      "ticker": "IYR",
-      "name": "Real Estate / REIT",
-      "stocks": [
-        "PLD",
-        "AMT",
-        "EQIX"
-      ],
-      "theme": "Lợi suất dài hạn, lãi suất và occupancy/rent growth",
-      "earnings": "NYSE:PLD",
-      "earningsFallback": "2027-01-27"
-    },
-    {
-      "ticker": "VNQ",
-      "name": "Real Estate Broad",
-      "stocks": [
-        "PLD",
-        "AMT",
-        "EQIX",
-        "WELL"
-      ],
-      "theme": "Lợi suất dài hạn, lãi suất và occupancy/rent growth",
-      "earnings": "NYSE:PLD",
-      "earningsFallback": "2027-01-27"
     },
     {
       "ticker": "XME",
@@ -845,19 +562,6 @@
       "theme": "USD, giá hàng hóa, China demand và supply discipline",
       "earnings": "NYSE:FCX",
       "earningsFallback": "2027-01-27"
-    },
-    {
-      "ticker": "SLX",
-      "name": "Steel",
-      "stocks": [
-        "RIO",
-        "VALE",
-        "NUE",
-        "STLD"
-      ],
-      "theme": "USD, giá hàng hóa, China demand và supply discipline",
-      "earnings": "NYSE:RIO",
-      "earningsFallback": "2027-02-24"
     },
     {
       "ticker": "GDX",
@@ -883,18 +587,6 @@
       "theme": "USD, giá hàng hóa, China demand và supply discipline",
       "earnings": "NYSE:ALB",
       "earningsFallback": "2027-02-17"
-    },
-    {
-      "ticker": "GDXJ",
-      "name": "Junior Gold Miners",
-      "stocks": [
-        "AGI",
-        "PAAS",
-        "HL",
-        "EQX"
-      ],
-      "theme": "Giá vàng/bạc, chi phí khai thác và M&A mỏ nhỏ",
-      "earnings": "NYSE:AGI"
     },
     {
       "ticker": "ARKK",
@@ -930,18 +622,6 @@
       ],
       "theme": "Giá đồng, nhu cầu điện khí hóa/data center và Trung Quốc",
       "earnings": "NYSE:FCX"
-    },
-    {
-      "ticker": "XHB",
-      "name": "Homebuilders (SPDR)",
-      "stocks": [
-        "DHI",
-        "LEN",
-        "MAS",
-        "BLDR"
-      ],
-      "theme": "Lãi suất mortgage, nhà khởi công và giá vật liệu",
-      "earnings": "NYSE:DHI"
     },
     {
       "ticker": "ITB",
@@ -989,18 +669,6 @@
       ],
       "theme": "Giá uranium, điện hạt nhân cho AI/data center",
       "earnings": "NYSE:CCJ"
-    },
-    {
-      "ticker": "KBE",
-      "name": "Banks Equal Weight",
-      "stocks": [
-        "JPM",
-        "BAC",
-        "WFC",
-        "C"
-      ],
-      "theme": "Đường cong lợi suất, NIM và chất lượng tín dụng",
-      "earnings": "NYSE:JPM"
     },
     {
       "ticker": "PAVE",
