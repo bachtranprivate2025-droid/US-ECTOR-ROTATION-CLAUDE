@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0b0b0c" />
 <meta name="description" content="Intraday US sector ETF rotation — 1-minute performance map by session" />
 <title>Intraday Sector Rotation</title>
+<script src="livesrc.js"></script>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("rot.theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
 <style>
 :root{
@@ -306,31 +307,20 @@ const GH = (() => {
 })();
 const SRC = GH ? {
   liveRaw: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/live-data/intraday-live.json`,
-  liveApi: `https://api.github.com/repos/${GH.o}/${GH.r}/contents/intraday-live.json?ref=live-data`,
   index: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/index.json`,
   summary: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/summary.json`,
   day: (d) => `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/${d}.json`,
-} : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", summary: "data/intraday/summary.json", day: (d) => `data/intraday/${d}.json` };
-let apiLeft = 60, apiReset = 0, srcUsed = "";
+} : { liveRaw: "data/intraday/live.json", index: "data/intraday/index.json", summary: "data/intraday/summary.json", day: (d) => `data/intraday/${d}.json` };
+let srcUsed = "";
 async function getJson(url, bust) {
   const r = await fetch(bust ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, { cache: bust ? "no-store" : "default" });
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
-// GitHub API copy is not CDN-cached (raw lags up to ~5 min) but is limited to 60 req/h per IP: use it while quota lasts.
-async function getLive(forceApi) {
-  if (apiLeft <= 3 && apiReset && Date.now() > apiReset) apiLeft = 60;
-  if (SRC.liveApi && (forceApi ? apiLeft > 0 : apiLeft > 3)) {
-    try {
-      const r = await fetch(SRC.liveApi + "&t=" + Date.now(), { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
-      const left = parseInt(r.headers.get("x-ratelimit-remaining"), 10), rs = parseInt(r.headers.get("x-ratelimit-reset"), 10);
-      if (!isNaN(left)) apiLeft = left;
-      if (!isNaN(rs)) apiReset = rs * 1000;
-      if (r.ok) { srcUsed = "api"; return await r.json(); }
-      if (r.status === 403 || r.status === 429) apiLeft = 0;
-    } catch (e) { /* fall back to raw */ }
-  }
-  srcUsed = "raw";
+// Live file via livesrc.js: raw.githubusercontent pinned to the live-data head SHA (fresh), CDN copy as fallback.
+async function getLive(force) {
+  if (GH && window.LiveSrc && LiveSrc.on) { const j = await LiveSrc.file("intraday-live.json", force); srcUsed = LiveSrc.source === "cdn" ? "raw" : "sha"; return j; }
+  srcUsed = GH ? "raw" : "local";
   return getJson(SRC.liveRaw, true);
 }
 
@@ -1143,8 +1133,8 @@ function schedulePoll(changed) {
   if (changed === false && misses < 3) { misses++; nextAt = now + 12000; }   // not published yet: retry shortly
   else {
     misses = 0;
-    const m = new Date(now); m.setSeconds(READY_SEC, 0);
-    nextAt = m.getTime() <= now + 5000 ? m.getTime() + POLL_MS : m.getTime();
+    if (window.LiveSrc) nextAt = now + LiveSrc.nextDelay(READY_SEC);
+    else { const m = new Date(now); m.setSeconds(READY_SEC, 0); nextAt = m.getTime() <= now + 5000 ? m.getTime() + POLL_MS : m.getTime(); }
   }
   pollT = setTimeout(() => refreshLive(false), nextAt - now);
   renderUpd();
@@ -1183,7 +1173,7 @@ function renderUpd() {
   const nyNow = new Date().toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
   const [hh, mm] = nyNow.split(":").map(Number), lagMin = hh * 60 + mm - (START_MIN + doc.last_idx) - 1;
   const left = nextAt ? Math.max(0, Math.round((nextAt - Date.now()) / 1000)) : null;
-  const src = srcUsed === "raw" ? ` · <span title="Hết lượt GitHub API (60/giờ) — dùng bản CDN, có thể trễ tới 5′${apiReset ? "; có lại lúc " + new Date(apiReset).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : ""}">CDN</span>` : "";
+  const src = srcUsed === "raw" ? ` · <span title="Hết lượt GitHub API (60/giờ) — dùng bản CDN, có thể trễ tới 5′${window.LiveSrc && LiveSrc.resetLabel() ? "; có lại lúc " + LiveSrc.resetLabel() : ""}">CDN</span>` : "";
   el.className = "upd num" + (lagMin >= 3 ? " stale" : "");
   el.innerHTML = `Nến cuối <b>${lastBar}</b> ET${lagMin >= 3 ? ` (trễ ${lagMin}′)` : ""}${AUTO && left != null ? ` · tải lại sau ${left}s` : ""}${src}`;
 }

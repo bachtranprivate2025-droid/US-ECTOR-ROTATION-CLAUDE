@@ -1,7 +1,7 @@
 name: Live data loop
 
 # One long-running job keeps the `live-data` branch fresh during US trading hours (see
-# scripts/live_loop.py): intraday-live.json every minute, rotation.json every ~2 minutes. Between sessions the job waits and relays itself
+# scripts/live_loop.py): intraday-live.json and rotation.json every minute. Between sessions the job waits and relays itself
 # (re-dispatch before the 6 h limit), because GitHub's cron fires hours late or not at all. The
 # cron times below are only backups; extra starts wait in the concurrency queue.
 # A push that changes what the loop runs (scripts/, config/, this file) starts a fresh run and
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Rebuild and publish (intraday every minute, daily every 2 minutes)
+      - name: Rebuild and publish (intraday + daily every minute)
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/live_loop.py

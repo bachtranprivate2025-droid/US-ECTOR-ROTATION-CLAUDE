@@ -253,7 +253,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
     <div class="status">
       <div class="seg" id="themeSeg"><button data-theme="dark">🌙 Tối</button><button data-theme="light">☀️ Sáng</button></div>
       <a class="btn" href="intraday.html" title="Bản đồ performance ngành theo từng phút trong phiên">📈 Intraday</a>
-      <button class="btn live-btn" id="liveBtn" title="Lấy ngay bản dữ liệu mới nhất (build ~2 phút/lần trong phiên)">⟳ Cập nhật live</button>
+      <button class="btn live-btn" id="liveBtn" title="Lấy ngay bản dữ liệu mới nhất (trong phiên dữ liệu build mỗi phút, trang tự tải mỗi phút)">⟳ Cập nhật live</button>
       <span id="badge" class="badge"><span class="dot"></span><span>Đang kết nối dữ liệu…</span></span>
       <div id="meta" class="meta"></div>
     </div>
@@ -343,24 +343,17 @@ footer ul{margin:6px 0 0 18px;padding:0}
   </footer>
 </div>
 
+<script src="livesrc.js"></script>
 <script>
 (() => {
 "use strict";
 const DATA_URL = "data/rotation.json";
-// Live copy rebuilt every ~2 min during the session by the "Live data loop" workflow (branch live-data).
+// Live copy rebuilt every minute during the session by the "Live data loop" workflow (branch live-data);
+// read through livesrc.js (raw pinned to the branch head SHA, so it is not stuck behind the ~5 min CDN cache).
 const LIVE_URL = (() => {
   const m = location.hostname.match(/^([^.]+)\.github\.io$/), repo = location.pathname.split("/").filter(Boolean)[0];
   return m && repo ? `https://raw.githubusercontent.com/${m[1]}/${repo}/live-data/rotation.json` : null;
 })();
-// GitHub API copy of the same file: not CDN-cached (raw.githubusercontent.com can lag ~5 min).
-// Unauthenticated limit is 60 requests/hour per IP, so it is used only for the manual button.
-const LIVE_API = LIVE_URL ? LIVE_URL.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/live-data\/rotation\.json$/,
-  "https://api.github.com/repos/$1/$2/contents/rotation.json?ref=live-data") : null;
-async function fetchApi() {
-  const r = await fetch(`${LIVE_API}&t=${Date.now()}`, { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
-}
 async function fetchJson(url) {
   const r = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -453,7 +446,7 @@ function renderHeader() {
   const upd = localStamp(new Date(d.updatedAt));
   $("meta").textContent = d.session === "premarket"
     ? `Pre ${dmy(d.preMarket.date)} · phiên chính ${dmy(d.asOf)} · cập nhật ${upd}`
-    : `Phiên ${dmy(d.asOf)}${d.session === "regular" ? " (đang chạy)" : ""} · cập nhật ${upd}`;
+    : `Phiên ${dmy(d.asOf)}${d.session === "regular" ? " (đang chạy)" : ""} · cập nhật ${upd}${d.session === "regular" ? ` · tự tải mỗi phút${window.LiveSrc && LiveSrc.source === "cdn" ? " (CDN, có thể trễ ≤5′)" : ""}` : ""}`;
   document.querySelectorAll("#modes button").forEach((x) => x.classList.toggle("on", x.dataset.mode === S.mode));
   renderModeNote();
 }
@@ -929,8 +922,11 @@ function ensureFsBtn(id) {
 // ---------- data
 async function load(manual) {
   try {
-    const got = (await Promise.allSettled([fetchJson(DATA_URL), LIVE_URL ? fetchJson(LIVE_URL) : Promise.reject(),
-      manual && LIVE_API ? fetchApi() : Promise.reject()]))
+    const sessionOpen = !S.data || S.data.session !== "completed";
+    const liveP = !LIVE_URL ? Promise.reject()
+      : window.LiveSrc && LiveSrc.on && (sessionOpen || manual) ? LiveSrc.file("rotation.json", !!manual)
+      : fetchJson(LIVE_URL);
+    const got = (await Promise.allSettled([fetchJson(DATA_URL), liveP]))
       .filter((x) => x.status === "fulfilled" && x.value && x.value.updatedAt).map((x) => x.value);
     if (!got.length) throw new Error("no data");
     S.data = got.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]; S.loadedAt = new Date(); S.error = null;
@@ -1025,9 +1021,18 @@ document.addEventListener("keydown", (e) => {
   toggleFs(false); document.querySelectorAll(".panel.pfs").forEach((p) => panelFs(p, false));
 });
 
-load();
-setInterval(load, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+// auto refresh: every minute during the session (~:READY s past the minute, after the live loop has published),
+// every 5 minutes otherwise; paused while the tab is hidden.
+const READY = 45;
+let pollT = null, lastLoad = 0;
+function schedule() {
+  clearTimeout(pollT);
+  const open = S.data && S.data.session !== "completed";
+  const ms = open && window.LiveSrc ? LiveSrc.nextDelay(READY) : 300000;
+  pollT = setTimeout(async () => { if (!document.hidden) { await load(); lastLoad = Date.now(); } schedule(); }, ms);
+}
+load().then(() => { lastLoad = Date.now(); schedule(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastLoad > 30000) load().then(() => { lastLoad = Date.now(); schedule(); }); });
 })();
 </script>
 </body>
