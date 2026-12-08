@@ -56,6 +56,10 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 
 /* panels */
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin-top:12px}
+.panel.pfs{position:fixed;inset:0;z-index:60;margin:0;border-radius:0;overflow:auto;padding:16px 20px}
+.panel.pfs .chartbox{height:calc(100vh - 250px);min-height:320px}
+.panel.pfs .lmapwrap{max-height:none}
+.fsbtn{padding:4px 9px;font-size:14px;line-height:1}
 .ph{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .ph h2{margin:0;color:var(--accent);font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:800}
 .ph .sub{margin-top:2px}
@@ -903,6 +907,23 @@ function applyBybit() {
 function renderAll() {
   if (!S.data) return;
   renderHeader(); renderCards(); renderRotation(); renderChart(); renderLeaders(); renderTable(); renderFooter();
+  ["rotPanel", "chartPanel", "leadPanel"].forEach(ensureFsBtn);
+}
+// Full-screen view for a panel (CSS overlay, so it also works on phones where the Fullscreen API is missing)
+function panelFs(p, on) {
+  p.classList.toggle("pfs", on);
+  document.body.style.overflow = on || document.querySelector(".panel.pfs, .tablecard.fs") ? "hidden" : "";
+  const b = p.querySelector(".fsbtn"); if (b) { b.textContent = on ? "✕ Thoát" : "⛶"; b.title = on ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình"; }
+  if (p.id === "chartPanel" && S.chart) setTimeout(() => S.chart.resize(), 50);
+}
+function ensureFsBtn(id) {
+  const p = $(id), ph = p && p.querySelector(".ph");
+  if (!ph || ph.querySelector(".fsbtn")) return;
+  const b = document.createElement("button");
+  b.className = "btn fsbtn"; b.type = "button";
+  b.addEventListener("click", () => panelFs(p, !p.classList.contains("pfs")));
+  ph.appendChild(b);
+  const on = p.classList.contains("pfs"); b.textContent = on ? "✕ Thoát" : "⛶"; b.title = on ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình";
 }
 
 // ---------- data
@@ -999,7 +1020,10 @@ function toggleFs(on) {
 }
 $("fullscreen").addEventListener("click", () => toggleFs(true));
 $("fsClose").addEventListener("click", () => toggleFs(false));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleFs(false); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  toggleFs(false); document.querySelectorAll(".panel.pfs").forEach((p) => panelFs(p, false));
+});
 
 load();
 setInterval(load, 60000);
