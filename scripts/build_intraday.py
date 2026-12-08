@@ -2,7 +2,9 @@
 """Build 1-minute intraday files for the "Intraday Rotation" page (intraday.html).
 
 One file per New York session: 720 one-minute slots from 04:00 to 15:59 ET (pre-market + regular
-session) for SPY/QQQ/IWM and every ETF in config/universe.json (11 main sectors + sub-sections).
+session) for SPY/QQQ/IWM, ES/NQ futures (ES=F, NQ=F) and every ETF in config/universe.json (11 main
+sectors + sub-sections). Futures use the previous session's 15:59 ET price as "pc", so their perf is
+measured from the same moment as the ETFs' previous close.
 
   --live OUT.json        today's session so far (run every minute by scripts/live_loop.py)
   --archive DIR          completed sessions of the last --days days → DIR/<YYYY-MM-DD>.json + DIR/index.json
@@ -36,14 +38,16 @@ N_SLOTS = 720                # 04:00 → 15:59
 OPEN_IDX = 330               # 09:30
 INDEXES = ["SPY", "QQQ", "IWM"]
 INDEX_NAMES = {"SPY": "S&P 500", "QQQ": "Nasdaq 100", "IWM": "Russell 2000"}
+FUT = {"ES": "ES=F", "NQ": "NQ=F"}   # chart key -> Yahoo symbol (front-month continuous)
+FUT_NAMES = {"ES": "E-mini S&P 500 (ES=F)", "NQ": "E-mini Nasdaq 100 (NQ=F)"}
 KEEP_DAYS = 90               # archive retention (calendar days)
 
 
 def universe() -> tuple[dict, dict]:
     cfg = json.loads((ROOT / "config" / "universe.json").read_text("utf-8"))
-    groups = {"index": INDEXES[:], "main": [e["ticker"] for e in cfg["main"]],
+    groups = {"index": INDEXES[:], "fut": list(FUT), "main": [e["ticker"] for e in cfg["main"]],
               "sub": [e["ticker"] for e in cfg["sub"]]}
-    names = dict(INDEX_NAMES)
+    names = {**INDEX_NAMES, **FUT_NAMES}
     for e in cfg["main"] + cfg["sub"]:
         names[e["ticker"]] = e["name"]
     return groups, names
@@ -51,7 +55,7 @@ def universe() -> tuple[dict, dict]:
 
 def all_tickers(groups: dict) -> list[str]:
     seen, out = set(), []
-    for g in ("index", "main", "sub"):
+    for g in ("index", "fut", "main", "sub"):
         for t in groups[g]:
             if t not in seen:
                 seen.add(t)
@@ -75,6 +79,20 @@ def session_state(now: datetime, day: str) -> str:
 
 def rnd(x):
     return None if x is None else round(float(x), 3)
+
+
+def ysym(t: str) -> str:
+    return FUT.get(t, t)
+
+
+def last_close_before(days: dict, d: str):
+    """Futures "previous close": last 1-minute close at or before 15:59 ET of the latest day before d."""
+    prev = sorted(x for x in days if x < d)
+    for x in reversed(prev):
+        for c in reversed(days[x]["c"]):
+            if c is not None:
+                return c
+    return None
 
 
 # ---------------------------------------------------------------- fetch (live)
@@ -122,7 +140,7 @@ class MockFetch:
         drift_pm = -drift_am * rng.uniform(0.3, 1.6) + rng.gauss(0, 0.002)
         beta = 0.6 + rng.random() * 0.9
         vol = 0.00045 + rng.random() * 0.0006
-        sparse = 0.15 if sym in INDEXES or sym in self.groups["main"] else 0.6
+        sparse = 0.0 if sym in FUT else 0.15 if sym in INDEXES or sym in self.groups["main"] else 0.6
         pc = 30 + rng.random() * 400
         px = pc * (1 + rng.gauss(0, 0.004))
         c, v, o = [None] * N_SLOTS, [0] * N_SLOTS, None
@@ -179,6 +197,13 @@ def run_live(out: Path, mock: bool, now: datetime) -> None:
 
         def one(t):
             try:
+                if t in FUT:
+                    days, meta = f.minutes(ysym(t), {"range": "5d"})
+                    d = days.get(today)
+                    if not d:
+                        return t, None
+                    d["pc"] = rnd(last_close_before(days, today) or meta.get("chartPreviousClose"))
+                    return t, d
                 days, meta = f.minutes(t, {"range": "1d"})
                 d = days.get(today)
                 if not d:
@@ -240,9 +265,17 @@ def run_archive(folder: Path, days: int, mock: bool, now: datetime, force: bool)
             def one(t):
                 got: dict[str, dict] = {}
                 try:
-                    for p1, p2 in chunks:
-                        days_, _ = f.minutes(t, {"period1": p1, "period2": p2})
+                    ch = chunks
+                    if t in FUT:   # one extra week so the first wanted day has a previous session
+                        p0 = int((first - timedelta(days=6)).timestamp())
+                        ch = [(p0, chunks[0][0])] + chunks
+                    for p1, p2 in ch:
+                        days_, _ = f.minutes(ysym(t), {"period1": p1, "period2": p2})
                         got.update(days_)
+                    if t in FUT:
+                        for d, row in got.items():
+                            row["pc"] = rnd(last_close_before(got, d))
+                        return t, got
                     closes = f.closes(t)
                 except Exception as e:  # noqa: BLE001
                     log(f"  ! {t}: {e}")
