@@ -350,7 +350,7 @@ function readHash() {
   if (["1", "5"].includes(h.get("r"))) S.res = +h.get("r");
   if (["15", "30", "60"].includes(h.get("k"))) S.bucket = +h.get("k");
   const w = (h.get("w") || "").match(/^(\d+)-(\d+)$/); if (w) S.win = [+w[1], +w[2]];
-  if (["top", "top8", "bot8", "pick"].includes(h.get("s"))) S.show = h.get("s");
+  if (["top", "tb3", "top8", "bot8", "pick"].includes(h.get("s"))) S.show = h.get("s");
   if (h.get("t")) S.picked = h.get("t").split(",").filter(Boolean).slice(0, 8);
   S.hashPre = h.get("p") != null;
 }
@@ -416,6 +416,7 @@ function buildView() {
   if (S.show === "pick") hl = S.picked.filter((t) => mem.includes(t));
   else if (S.show === "top8") hl = rk.slice(0, 8).map((x) => x[0]);
   else if (S.show === "bot8") hl = rk.slice(-8).reverse().map((x) => x[0]);
+  else if (S.show === "tb3") hl = rk.length > 6 ? [...rk.slice(0, 3), ...rk.slice(-3)].map((x) => x[0]) : rk.map((x) => x[0]);
   else hl = rk.length > 6 ? [...rk.slice(0, 5), rk[rk.length - 1]].map((x) => x[0]) : rk.map((x) => x[0]);
   const pal = PAL[document.documentElement.dataset.theme === "light" ? "light" : "dark"];
   v.hl = hl; v.color = {}; hl.forEach((t, i) => (v.color[t] = pal[i % 8]));
@@ -608,7 +609,7 @@ function renderLegend() {
   let h = "";
   for (const t of V.hl) { const v = V.val(t, k); h += `<span class="chip" data-t="${esc(t)}" title="${esc(doc.names[t] || "")} · bấm để bỏ"><i style="background:${V.color[t]}"></i>${esc(t)} <span class="num ${cls(v)}">${fmt(v)}</span></span>`; }
   if (S.metric === "perf") { const v = V.perf("SPY", k); h += `<span class="chip spy" title="Benchmark"><i></i>SPY <span class="num ${cls(v)}">${fmt(v)}</span></span>`; }
-  h += `<div class="seg" id="showSeg">${[["top", "Top 5 + yếu nhất"], ["top8", "Top 8"], ["bot8", "Bottom 8"], ["pick", "Tự chọn"]].map(([v, l]) => `<button data-v="${v}" class="${S.show === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  h += `<div class="seg" id="showSeg">${[["top", "Top 5 + yếu nhất"], ["tb3", "Top 3 + Bottom 3"], ["top8", "Top 8"], ["bot8", "Bottom 8"], ["pick", "Tự chọn"]].map(([v, l]) => `<button data-v="${v}" class="${S.show === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   $("#legend").innerHTML = h;
 }
 $("#legend").addEventListener("click", (e) => {
