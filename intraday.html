@@ -79,6 +79,9 @@ html[data-theme="light"] .pill.ok{background:#e3f5ea;border-color:#9fd3b3} html[
 .chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
 .chip .num{font-weight:600}
 .chip.spy i{border-radius:0;height:2px;width:14px;background:repeating-linear-gradient(90deg,var(--muted) 0 4px,transparent 4px 7px)}
+.chip.idx i{border-radius:0;height:2px;width:16px}
+.chip.idx.off{opacity:.42;border-style:dashed}
+.chip.idx.off .num{display:none}
 .chip:hover{border-color:var(--accent-b)}
 .legend .seg{margin-left:auto}
 .cgrid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px}
@@ -279,7 +282,7 @@ body.fs-lock{overflow:hidden}
     <div class="rule" id="hRotNote"></div>
   </section>
 
-  <p class="rule">Nguồn: Yahoo Finance nến 1 phút (04:00–16:00 ET), build bởi GitHub Actions ~2 phút/lần trong phiên; ngày đã đóng cửa lưu ở nhánh <code>intraday-data</code> (giữ 90 ngày). Perf = giá / giá gốc − 1. RS vs SPY = Perf ETF − Perf SPY (điểm %), cùng giá gốc. Giờ New York.</p>
+  <p class="rule">Nguồn: Yahoo Finance nến 1 phút (04:00–16:00 ET), build bởi GitHub Actions ~2 phút/lần trong phiên; ngày đã đóng cửa lưu ở nhánh <code>intraday-data</code> (giữ 90 ngày). Perf = giá / giá gốc − 1. RS vs SPY = Perf ETF − Perf SPY (điểm %), cùng giá gốc. ES / NQ = hợp đồng tương lai liên tục ES=F / NQ=F (Yahoo), giá gốc = giá 15:59 ET phiên trước để cùng mốc với ETF; bấm chip SPY / ES / NQ để bật tắt đường; phiên nào thiếu dữ liệu futures thì ES vẽ bằng SPY, NQ bằng QQQ (nhãn "ES·SPY", "NQ·QQQ"). Giờ New York.</p>
 </div>
 <div class="tipbox" id="tipbox"></div>
 
@@ -292,6 +295,17 @@ const PAL = {
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef", "#0aac23", "#eb6263"],
   light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2", "#008a17", "#ec4647"],
 };
+// index lines on the performance chart (toggle chips): SPY dashed grey, ES / NQ futures
+const IDX = ["SPY", "ES", "NQ"];
+const IDXL = {
+  SPY: { dash: [5, 4], col: null, bg: (c) => `repeating-linear-gradient(90deg,${c} 0 4px,transparent 4px 7px)` },
+  ES: { dash: [2, 3], col: { dark: "#f0c674", light: "#9a7400" }, bg: (c) => `repeating-linear-gradient(90deg,${c} 0 2px,transparent 2px 4px)` },
+  NQ: { dash: [9, 3, 2, 3], col: { dark: "#7fd4ff", light: "#0077aa" }, bg: (c) => `repeating-linear-gradient(90deg,${c} 0 6px,transparent 6px 8px,${c} 8px 10px,transparent 10px 12px)` },
+};
+const IDX_PROXY = { ES: "SPY", NQ: "QQQ" };   // no futures data for a session → draw the ETF instead
+const idxSrc = (t) => (IDX_PROXY[t] && !(doc && doc.tickers[t]) ? IDX_PROXY[t] : t);
+const idxLbl = (t) => (idxSrc(t) === t ? t : `${t}·${idxSrc(t)}`);
+const idxCol = (t) => { const c = IDXL[t].col; return c ? c[document.documentElement.dataset.theme === "light" ? "light" : "dark"] : getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(); };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hhmm = (k) => { const m = START_MIN + k; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
 const fmt = (x, d = 2, u = "%") => x == null || !isFinite(x) ? "—" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d).replace(".", ",") + u;
@@ -326,7 +340,7 @@ async function getLive(force) {
 
 // ---------------------------------------------------------------- state
 const S = { dates: [], liveDate: null, date: null, group: "main", metric: "perf", base: "pc", pre: false, res: 1,
-  win: null, asof: null, hover: null, show: "top", picked: [], bucket: 30, playing: null };
+  win: null, asof: null, hover: null, show: "top", picked: [], bucket: 30, playing: null, idx: ["SPY"] };
 const cache = new Map();
 let doc = null, live = null, pollT = null, V = null, err = null;
 
@@ -342,6 +356,7 @@ function readHash() {
   const w = (h.get("w") || "").match(/^(\d+)-(\d+)$/); if (w) S.win = [+w[1], +w[2]];
   if (["top", "tb3", "top8", "bot8", "pick"].includes(h.get("s"))) S.show = h.get("s");
   if (h.get("t")) S.picked = h.get("t").split(",").filter(Boolean).slice(0, 8);
+  if (h.get("x") != null) S.idx = IDX.filter((t) => h.get("x").split(",").includes(t));
   S.hashPre = h.get("p") != null;
 }
 function writeHash() {
@@ -356,6 +371,7 @@ function writeHash() {
   if (S.win) h.set("w", S.win.join("-"));
   if (S.show !== "top") h.set("s", S.show);
   if (S.show === "pick" && S.picked.length) h.set("t", S.picked.join(","));
+  if (S.idx.join(",") !== "SPY") h.set("x", S.idx.join(",") || "none");
   const s = h.toString();
   history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
 }
@@ -397,7 +413,7 @@ function buildView() {
   if (S.win) { xa = S.win[0]; xb = S.win[1]; }
   const end = Math.min(last, xb);
   const mem = members();
-  const base = {}; for (const t of [...mem, "SPY", "QQQ", "IWM"]) base[t] = baseOf(t);
+  const base = {}; for (const t of [...mem, "SPY", "QQQ", "IWM", "ES", "NQ"]) base[t] = baseOf(t);
   const perf = (t, k) => { const r = doc.tickers[t], b = base[t]; if (!r || !b || k < 0) return null; const f = r.F[k]; return f == null ? null : (f / b - 1) * 100; };
   const val = S.metric === "rs" ? (t, k) => { const p = perf(t, k), s = perf("SPY", k); return p == null || s == null ? null : p - s; } : perf;
   const v = { xa, xb, last, end, mem, base, perf, val };
@@ -442,7 +458,7 @@ function drawStatic() {
   const drawEnd = S.asof != null ? Math.min(S.asof, V.end) : V.end;
   // y range over everything visible
   let mn = 0, mx = 0;
-  const lines = [...V.mem]; if (S.metric === "perf") lines.push("SPY");
+  const lines = [...V.mem]; if (S.metric === "perf") lines.push(...S.idx.map(idxSrc));
   for (const t of lines) for (let k = V.xa; k <= V.end; k++) { const v = V.val(t, k); if (v != null) { if (v < mn) mn = v; if (v > mx) mx = v; } }
   const padv = Math.max(0.05, (mx - mn) * 0.08); Y = { min: mn - padv, max: mx + padv };
   const step = niceStep(Y.max - Y.min);
@@ -478,7 +494,7 @@ function drawStatic() {
   c.strokeStyle = C.muted; c.lineWidth = 1; c.globalAlpha = V.mem.length > 20 ? 0.16 : 0.24;
   for (const t of V.mem) if (!V.color[t]) path(t, V.xa, V.end);
   c.globalAlpha = 1;
-  if (S.metric === "perf") { c.strokeStyle = C.muted; c.lineWidth = 1.5; c.setLineDash([5, 4]); path("SPY", V.xa, drawEnd); c.setLineDash([]); }
+  if (S.metric === "perf") for (const t of S.idx) { c.strokeStyle = idxCol(t); c.lineWidth = 1.6; c.setLineDash(IDXL[t].dash); path(idxSrc(t), V.xa, drawEnd); c.setLineDash([]); }
   for (const t of [...V.hl].reverse()) {
     c.strokeStyle = V.color[t];
     if (drawEnd < V.end) { c.globalAlpha = 0.18; c.lineWidth = 1.5; path(t, drawEnd, V.end); c.globalAlpha = 1; }
@@ -487,7 +503,7 @@ function drawStatic() {
   // direct labels at the end of each highlighted line
   const labs = [];
   for (const t of V.hl) { const v = V.val(t, drawEnd); if (v != null) labs.push({ t, y: yOf(v), col: V.color[t] }); }
-  if (S.metric === "perf") { const v = V.val("SPY", drawEnd); if (v != null) labs.push({ t: "SPY", y: yOf(v), col: null }); }
+  if (S.metric === "perf") for (const t of S.idx) { const v = V.val(idxSrc(t), drawEnd); if (v != null) labs.push({ t: idxLbl(t), y: yOf(v), col: null, ic: idxCol(t) }); }
   labs.sort((a, b) => a.y - b.y);
   for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 13) labs[i].y = labs[i - 1].y + 13;
   const over = labs.length ? labs[labs.length - 1].y - (H - PAD.b - 4) : 0;
@@ -495,8 +511,8 @@ function drawStatic() {
   const lx = xOf(drawEnd) + 6;
   c.font = "700 11px Inter,system-ui,sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
   for (const l of labs) {
-    if (l.col) { c.fillStyle = l.col; c.fillRect(lx, l.y - 1, 7, 2.5); } else { c.fillStyle = C.muted; c.fillRect(lx, l.y - 0.5, 3, 1.5); c.fillRect(lx + 5, l.y - 0.5, 3, 1.5); }
-    c.fillStyle = l.col ? C.text : C.muted; c.fillText(l.t, lx + 10, l.y);
+    if (l.col) { c.fillStyle = l.col; c.fillRect(lx, l.y - 1, 7, 2.5); } else { c.fillStyle = l.ic || C.muted; c.fillRect(lx, l.y - 0.5, 3, 1.5); c.fillRect(lx + 5, l.y - 0.5, 3, 1.5); }
+    c.fillStyle = l.col ? C.text : (l.ic || C.muted); c.fillText(l.t, lx + 10, l.y);
   }
 }
 function drawOverlay() {
@@ -519,8 +535,11 @@ function drawOverlay() {
   if (S.hover == null) { tip.style.display = "none"; return; }
   let h = `<b>${hhmm(k)} ET · ${S.metric === "rs" ? "RS vs SPY" : "Perf"}</b>`;
   for (const [t, v, col] of rows) h += `<div class="r"><span><i style="background:${col}"></i>${esc(t)}</span><span class="num ${cls(v)}">${fmt(v)}</span></div>`;
-  const spy = V.perf("SPY", k);
-  if (spy != null) h += `<div class="r" style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><span>SPY${S.metric === "rs" ? " (perf)" : ""}</span><span class="num ${cls(spy)}">${fmt(spy)}</span></div>`;
+  let first = true;
+  for (const t of (S.metric === "perf" ? S.idx : ["SPY"])) {
+    const p = V.perf(idxSrc(t), k); if (p == null) continue;
+    h += `<div class="r"${first ? ` style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"` : ""}><span>${idxLbl(t)}${S.metric === "rs" ? " (perf)" : ""}</span><span class="num ${cls(p)}">${fmt(p)}</span></div>`; first = false;
+  }
   tip.innerHTML = h; tip.style.display = "block";
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = (x + 14 + tw > W ? x - 14 - tw : x + 14) + "px";
@@ -598,13 +617,18 @@ function renderLegend() {
   const k = asofK();
   let h = "";
   for (const t of V.hl) { const v = V.val(t, k); h += `<span class="chip" data-t="${esc(t)}" title="${esc(doc.names[t] || "")} · bấm để bỏ"><i style="background:${V.color[t]}"></i>${esc(t)} <span class="num ${cls(v)}">${fmt(v)}</span></span>`; }
-  if (S.metric === "perf") { const v = V.perf("SPY", k); h += `<span class="chip spy" title="Benchmark"><i></i>SPY <span class="num ${cls(v)}">${fmt(v)}</span></span>`; }
+  if (S.metric === "perf") for (const t of IDX) {
+    const on = S.idx.includes(t), v = V.perf(idxSrc(t), k), px = idxSrc(t) !== t;
+    h += `<span class="chip idx${on ? "" : " off"}" data-i="${t}" title="${esc(doc.names[t] || t)} · bấm để ${on ? "tắt" : "bật"}${px ? ` · phiên này không có dữ liệu ${t}, đang dùng ${idxSrc(t)}` : ""}"><i style="background:${IDXL[t].bg(idxCol(t))}"></i>${idxLbl(t)} <span class="num ${cls(v)}">${fmt(v)}</span></span>`;
+  }
   h += `<div class="seg" id="showSeg">${[["top", "Top 5 + yếu nhất"], ["tb3", "Top 3 + Bottom 3"], ["top8", "Top 8"], ["bot8", "Bottom 8"], ["pick", "Tự chọn"]].map(([v, l]) => `<button data-v="${v}" class="${S.show === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   $("#legend").innerHTML = h;
 }
 $("#legend").addEventListener("click", (e) => {
   const b = e.target.closest("#showSeg button");
   if (b) { if (b.dataset.v === "pick" && S.show !== "pick") S.picked = V.hl.slice(); S.show = b.dataset.v; full(); return; }
+  const ix = e.target.closest(".chip[data-i]");
+  if (ix) { const t = ix.dataset.i; S.idx = S.idx.includes(t) ? S.idx.filter((x) => x !== t) : IDX.filter((x) => x === t || S.idx.includes(x)); full(false); return; }
   const c = e.target.closest(".chip[data-t]"); if (!c) return;
   if (S.show !== "pick") { S.picked = V.hl.slice(); S.show = "pick"; }
   S.picked = S.picked.filter((x) => x !== c.dataset.t); full();
