@@ -395,7 +395,7 @@ def compute_etf(entry: dict, bars: list[dict], spy: list[dict], flows: dict | No
         i = len(arr) - 1 if i is None else i
         return pct(arr[i], arr[i - k]) if i - k >= 0 else None
 
-    out = {"ticker": entry["ticker"], "name": entry["name"],
+    out = {"ticker": entry["ticker"], "name": entry["name"], "group": entry.get("group"),
            "stocks": " · ".join(entry["stocks"]) if entry["stocks"] else "N/A",
            "price": rnd(e[-1]["c"], 4)}
     for key, k in (("D", 1), ("3D", 3), ("W", 5), ("M", 21)):
@@ -638,6 +638,9 @@ SUB_KEYS = {
     "IDU": ["electric utilities", "gas distributors", "water utilities"],
     "IYR": ["real estate investment trusts"], "VNQ": ["real estate investment trusts"],
     "SLX": ["steel"], "GDX": ["precious metals"], "GDXJ": ["precious metals"],
+    "IAK": ["insurance"], "IHE": ["pharmaceutical"], "IEO": ["oil & gas production"],
+    "IFRA": ["engineering", "electric utilities", "construction materials", "railroads", "gas distributors"],
+    "PICK": ["steel", "aluminum", "other metals"],
     "COPX": ["other metals"], "ITB": ["homebuilding"], "ITA": ["aerospace"], "ARKG": ["biotechnology"],
     "PAVE": ["engineering", "building products", "construction materials", "trucks/construction", "electrical products"],
 }

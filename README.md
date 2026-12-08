@@ -1,6 +1,6 @@
 # US Sector Rotation (Claude)
 
-Dashboard xoay vòng ngành Mỹ: 11 ETF sector chính + 39 ETF sub-section (gồm 5 ETF bitcoin/crypto; đã bỏ các mã trùng chức năng hoặc thanh khoản thấp 08/12/2026), có chế độ **Pre-market** và **Phiên chính**.
+Dashboard xoay vòng ngành Mỹ: 11 ETF sector chính + 47 ETF sub-section chia 20 nhóm ngành, mỗi nhóm ≥ 2 ETF để đối chiếu (gồm 5 ETF bitcoin/crypto), có chế độ **Pre-market** và **Phiên chính**.
 
 - Performance ngày / 3D / 1W / 1M, RS vs SPY, điểm RS đa khung, Sức mạnh /5, nhãn Rotation
 - RS vs SPY 10 phiên, Relative RVOL, A/D proxy (price-volume)
