@@ -1023,7 +1023,7 @@ document.addEventListener("keydown", (e) => {
 
 // auto refresh: every minute during the session (~:READY s past the minute, after the live loop has published),
 // every 5 minutes otherwise; paused while the tab is hidden.
-const READY = 45;
+const READY = 35; // daily build lands ~:20–:25 past the minute
 let pollT = null, lastLoad = 0;
 function schedule() {
   clearTimeout(pollT);
