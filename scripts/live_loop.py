@@ -2,8 +2,10 @@
 """Keep data/rotation.json fresh during US trading hours.
 
 GitHub's cron is best-effort (runs are often delayed 30–60+ minutes or dropped), so instead of
-relying on a 5-minute schedule this job stays alive for up to ~5h40m, rebuilds the data every
-INTERVAL seconds and force-pushes it as a single commit to the `live-data` branch. The page reads
+relying on a 5-minute schedule this job stays alive for up to ~5h40m and force-pushes the data as a
+single commit to the `live-data` branch: intraday-live.json every minute (INTRA_EVERY, aligned a few
+seconds after each 1-minute bar closes) and rotation.json every FULL_EVERY seconds (built in the
+background so a slow daily build never delays the minute bars). The page reads
 that file from raw.githubusercontent.com. The same commit carries intraday-live.json (1-minute bars of
 today's session for intraday.html, scripts/build_intraday.py). When the session ends the job triggers
 the "Intraday archive" workflow, which stores the finished day on the `intraday-data` branch. Before its time budget runs out the job re-dispatches
@@ -21,7 +23,9 @@ from datetime import datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
-INTERVAL = 120                 # seconds between builds
+INTRA_EVERY = 60               # intraday-live.json cadence (seconds)
+FULL_EVERY = 120               # rotation.json cadence (seconds)
+TICK_OFFSET = 6                # seconds after the minute: Yahoo has closed the previous 1-minute bar
 BUDGET = 5 * 3600 + 40 * 60    # stay below the 6 h job limit
 OPEN, CLOSE = dtime(4, 0), dtime(16, 15)   # pre-market start → shortly after the close
 BRANCH = "live-data"
@@ -74,6 +78,8 @@ def main() -> int:
     intra = os.path.join(tempfile.gettempdir(), "live", "intraday-live.json")
     builds = fails = 0
     archived = False
+    full, full_t0, last_full, full_log = None, 0.0, 0.0, None
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     while time.time() - start < BUDGET:
         now = datetime.now(NY)
         if not in_session(now):
@@ -96,30 +102,51 @@ def main() -> int:
             relay()
             return 0
         t0 = time.time()
+        # full daily build runs in the background on its own cadence
+        if full is None and t0 - last_full >= FULL_EVERY - 5:
+            full_log = open(out + ".log", "w")  # a file, not a pipe: a full pipe would block the build
+            full = subprocess.Popen([sys.executable, "scripts/build_data.py", "--out", out + ".tmp"],
+                                    text=True, stdout=subprocess.DEVNULL, stderr=full_log)
+            full_t0 = last_full = t0
+        fresh = False
+        if full is not None and full.poll() is not None:
+            full_log.close()
+            err = open(out + ".log").read()
+            if full.returncode == 0 and os.path.exists(out + ".tmp"):
+                os.replace(out + ".tmp", out)
+                fresh = True
+                print(f"{datetime.now(NY):%H:%M:%S} ET daily build ok in {time.time() - full_t0:.0f}s", flush=True)
+            else:
+                fails += 1
+                print(f"{datetime.now(NY):%H:%M:%S} ET daily build failed ({fails}): {err[-400:]}", flush=True)
+            full = None
+        elif full is not None and t0 - full_t0 > 600:
+            full.kill(); full_log.close(); full = None
+            print("daily build timed out", flush=True)
+        # intraday bars every minute; a failed build keeps the previous file
         try:
-            # intraday bars build in parallel; a failed intraday build keeps the previous file
-            ip = subprocess.Popen([sys.executable, "scripts/build_intraday.py", "--live", intra],
-                                  text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            r = run([sys.executable, "scripts/build_data.py", "--out", out], timeout=600)
+            r = run([sys.executable, "scripts/build_intraday.py", "--live", intra + ".tmp"], timeout=50)
+            if r.returncode == 0 and os.path.exists(intra + ".tmp"):
+                os.replace(intra + ".tmp", intra)
+                fresh = True
+            else:
+                print("intraday build failed:", (r.stdout + r.stderr)[-300:], flush=True)
+        except subprocess.TimeoutExpired:
+            print("intraday build timed out", flush=True)
+        if fresh and os.path.exists(out):   # never publish a commit without rotation.json
+            files = {k: v for k, v in (("rotation.json", out), ("intraday-live.json", intra)) if os.path.exists(v)}
             try:
-                iout, _ = ip.communicate(timeout=300)
-                if ip.returncode:
-                    print("intraday build failed:", (iout or "")[-300:], flush=True)
-            except subprocess.TimeoutExpired:
-                ip.kill()
-                print("intraday build timed out", flush=True)
-            if r.returncode:
-                raise RuntimeError(r.stderr[-500:])
-            files = {"rotation.json": out}
-            if os.path.exists(intra):
-                files["intraday-live.json"] = intra
-            publish(files)
-            builds += 1
-            print(f"{datetime.now(NY):%H:%M:%S} ET build #{builds} ok in {time.time() - t0:.0f}s", flush=True)
-        except Exception as ex:  # noqa: BLE001  keep looping; the previous file stays online
-            fails += 1
-            print(f"{datetime.now(NY):%H:%M:%S} ET build failed ({fails}): {ex}", flush=True)
-        time.sleep(max(5, INTERVAL - (time.time() - t0)))
+                publish(files)
+                builds += 1
+                if builds % 10 == 1:
+                    print(f"{datetime.now(NY):%H:%M:%S} ET publish #{builds} ok in {time.time() - t0:.0f}s", flush=True)
+            except Exception as ex:  # noqa: BLE001  keep looping; the previous files stay online
+                fails += 1
+                print(f"{datetime.now(NY):%H:%M:%S} ET publish failed ({fails}): {ex}", flush=True)
+        # sleep to TICK_OFFSET seconds past the next minute
+        now = datetime.now(NY)
+        nxt = (now.replace(second=0, microsecond=0) + timedelta(minutes=1, seconds=TICK_OFFSET))
+        time.sleep(max(5, (nxt - now).total_seconds()))
     relay()
     return 0
 

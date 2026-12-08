@@ -146,7 +146,10 @@ td.rk{color:var(--dim)}
 .hsum{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .hctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .hctl .lbl{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
-.phr{display:inline-flex;gap:8px;align-items:center}
+.phr{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.upd{font-size:11.5px;color:var(--muted);white-space:nowrap} .upd b{color:var(--text);font-weight:600} .upd.stale b{color:var(--neg,#ff6b6b)}
+#autoBtn .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:6px;vertical-align:1px}
+#autoBtn.on .dot{background:var(--accent);animation:pulse 1.6s infinite}
 .fsbar{display:none}
 /* full screen chart panel (Fullscreen API, or fixed overlay where the API is missing, e.g. iPhone) */
 #chartPanel.fs{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;border:0;display:flex;flex-direction:column;
@@ -218,7 +221,7 @@ body.fs-lock{overflow:hidden}
   <section class="panel" id="chartPanel">
     <div class="ph">
       <div><h2>Bản đồ performance trong phiên</h2><div class="sub" id="chartSub">—</div></div>
-      <span class="phr"><span class="pill acc" id="chartTag">MAIN SECTORS</span><button class="btn" id="fsBtn" title="Toàn màn hình (phím F)">⛶ Toàn màn hình</button></span>
+      <span class="phr"><span class="upd num" id="updT" title="Thời điểm dữ liệu mới nhất / lần tải kế tiếp"></span><button class="btn" id="autoBtn" title="Tự tải bản mới mỗi phút (dữ liệu build mỗi phút trong phiên)"><span class="dot"></span>Auto 1′</button><button class="btn" id="nowBtn" title="Tải ngay bản mới nhất (phím U)">⟳ Cập nhật</button><span class="pill acc" id="chartTag">MAIN SECTORS</span><button class="btn" id="fsBtn" title="Toàn màn hình (phím F)">⛶ Toàn màn hình</button></span>
     </div>
     <div class="fsbar" id="fsBar"></div>
     <div class="legend" id="legend"></div>
@@ -283,7 +286,7 @@ body.fs-lock{overflow:hidden}
 (() => {
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
-const N = 720, OPEN = 330, START_MIN = 240, POLL_MS = 60000;
+const N = 720, OPEN = 330, START_MIN = 240, POLL_MS = 60000, READY_SEC = 38; // server publishes ~:30s past each minute
 const PAL = {
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#9887ef", "#0aac23", "#eb6263"],
   light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6a4ce2", "#008a17", "#ec4647"],
@@ -308,7 +311,7 @@ const SRC = GH ? {
   summary: `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/summary.json`,
   day: (d) => `https://raw.githubusercontent.com/${GH.o}/${GH.r}/intraday-data/${d}.json`,
 } : { liveRaw: "data/intraday/live.json", liveApi: null, index: "data/intraday/index.json", summary: "data/intraday/summary.json", day: (d) => `data/intraday/${d}.json` };
-let apiLeft = 60;
+let apiLeft = 60, apiReset = 0, srcUsed = "";
 async function getJson(url, bust) {
   const r = await fetch(bust ? url + (url.includes("?") ? "&" : "?") + "t=" + Date.now() : url, { cache: bust ? "no-store" : "default" });
   if (!r.ok) throw new Error("HTTP " + r.status);
@@ -316,15 +319,18 @@ async function getJson(url, bust) {
 }
 // GitHub API copy is not CDN-cached (raw lags up to ~5 min) but is limited to 60 req/h per IP: use it while quota lasts.
 async function getLive(forceApi) {
-  if (SRC.liveApi && (forceApi || apiLeft > 20)) {
+  if (apiLeft <= 3 && apiReset && Date.now() > apiReset) apiLeft = 60;
+  if (SRC.liveApi && (forceApi ? apiLeft > 0 : apiLeft > 3)) {
     try {
       const r = await fetch(SRC.liveApi + "&t=" + Date.now(), { cache: "no-store", headers: { Accept: "application/vnd.github.raw+json" } });
-      const left = parseInt(r.headers.get("x-ratelimit-remaining"), 10);
+      const left = parseInt(r.headers.get("x-ratelimit-remaining"), 10), rs = parseInt(r.headers.get("x-ratelimit-reset"), 10);
       if (!isNaN(left)) apiLeft = left;
-      if (r.ok) return await r.json();
+      if (!isNaN(rs)) apiReset = rs * 1000;
+      if (r.ok) { srcUsed = "api"; return await r.json(); }
       if (r.status === 403 || r.status === 429) apiLeft = 0;
     } catch (e) { /* fall back to raw */ }
   }
+  srcUsed = "raw";
   return getJson(SRC.liveRaw, true);
 }
 
@@ -1107,7 +1113,7 @@ function setBadge() {
   if (doc) {
     const upd = doc.updated ? new Date(doc.updated) : null;
     const updNY = upd ? upd.toLocaleTimeString("vi-VN", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }) : "—";
-    $("#meta").innerHTML = `Dữ liệu tới <b>${doc.last_idx >= 0 ? hhmm(doc.last_idx) : "—"} ET</b> · build ${esc(updNY)} ET${isLive && state !== "closed" ? " · tự cập nhật mỗi 60s (build ~2′)" : ""}${err ? ` · <span class="neg">${esc(err)}</span>` : ""}`;
+    $("#meta").innerHTML = `Dữ liệu tới <b>${doc.last_idx >= 0 ? hhmm(doc.last_idx) : "—"} ET</b> · build ${esc(updNY)} ET${isLive && state !== "closed" ? (AUTO ? " · tự cập nhật mỗi phút" : " · auto đang tắt") : ""}${err ? ` · <span class="neg">${esc(err)}</span>` : ""}`;
   }
 }
 
@@ -1125,24 +1131,70 @@ async function loadDate(d) {
   } catch (e) { err = `Không tải được ${d}: ${e.message}`; }
   setBadge(); full(true); schedulePoll();
 }
-function schedulePoll() {
-  clearTimeout(pollT);
-  if (live && S.date === live.date && live.session !== "closed") pollT = setTimeout(() => refreshLive(false), POLL_MS);
+// ---- auto refresh: the live loop publishes intraday-live.json ~30 s after every minute; poll just after that.
+let AUTO = true, nextAt = 0, misses = 0, busy = false, lastGot = 0;
+try { AUTO = localStorage.getItem("rot.auto") !== "0"; } catch (e) { /* private mode */ }
+const liveOpen = () => live && S.date === live.date && live.session !== "closed";
+function schedulePoll(changed) {
+  clearTimeout(pollT); nextAt = 0;
+  if (!AUTO || !liveOpen()) { renderUpd(); return; }
+  const now = Date.now();
+  if (changed === false && misses < 3) { misses++; nextAt = now + 12000; }   // not published yet: retry shortly
+  else {
+    misses = 0;
+    const m = new Date(now); m.setSeconds(READY_SEC, 0);
+    nextAt = m.getTime() <= now + 5000 ? m.getTime() + POLL_MS : m.getTime();
+  }
+  pollT = setTimeout(() => refreshLive(false), nextAt - now);
+  renderUpd();
 }
 async function refreshLive(force) {
+  if (!force && document.hidden) { schedulePoll(); return; }   // background tab: don't spend API quota
+  if (busy) return; busy = true;
+  const nb = $("#nowBtn"); if (force && nb) { nb.disabled = true; nb.textContent = "⟳ Đang tải…"; }
+  let changed = false;
   try {
     const x = await getLive(force);
+    lastGot = Date.now();
     if (!live || x.updated !== live.updated || x.date !== live.date) {
-      const wasLive = !live || S.date === live.date;
+      changed = true;
+      const wasLive = !live || S.date === live.date, oldEnd = V ? V.end : null;
       live = prep(x);
       if (!S.dates.includes(live.date)) { S.dates.unshift(live.date); S.dates.sort().reverse(); fillDates(); }
       S.liveDate = live.date;
-      if (wasLive) { S.date = live.date; doc = live; leadCache = null; full(true); }
+      if (wasLive) {
+        if (S.asof != null && oldEnd != null && S.asof >= oldEnd && !S.playing) S.asof = null; // pinned at "now" → keep following
+        S.date = live.date; doc = live; leadCache = null; full(true);
+      }
     }
     err = null;
   } catch (e) { err = "Lỗi live: " + e.message; }
-  setBadge(); schedulePoll();
+  busy = false;
+  if (nb) { nb.disabled = false; nb.textContent = "⟳ Cập nhật"; }
+  setBadge(); schedulePoll(force ? undefined : changed);
 }
+function renderUpd() {
+  const el = $("#updT"); if (!el) return;
+  const ab = $("#autoBtn"); ab.classList.toggle("on", AUTO); ab.style.display = liveOpen() ? "" : "none";
+  if (!doc) { el.textContent = ""; return; }
+  const lastBar = doc.last_idx >= 0 ? hhmm(doc.last_idx) : "—";
+  if (!liveOpen()) { el.innerHTML = `Dữ liệu tới <b>${lastBar}</b> ET`; return; }
+  const nyNow = new Date().toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" });
+  const [hh, mm] = nyNow.split(":").map(Number), lagMin = hh * 60 + mm - (START_MIN + doc.last_idx) - 1;
+  const left = nextAt ? Math.max(0, Math.round((nextAt - Date.now()) / 1000)) : null;
+  const src = srcUsed === "raw" ? ` · <span title="Hết lượt GitHub API (60/giờ) — dùng bản CDN, có thể trễ tới 5′${apiReset ? "; có lại lúc " + new Date(apiReset).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : ""}">CDN</span>` : "";
+  el.className = "upd num" + (lagMin >= 3 ? " stale" : "");
+  el.innerHTML = `Nến cuối <b>${lastBar}</b> ET${lagMin >= 3 ? ` (trễ ${lagMin}′)` : ""}${AUTO && left != null ? ` · tải lại sau ${left}s` : ""}${src}`;
+}
+setInterval(renderUpd, 1000);
+$("#nowBtn").addEventListener("click", () => refreshLive(true));
+$("#autoBtn").addEventListener("click", () => {
+  AUTO = !AUTO; try { localStorage.setItem("rot.auto", AUTO ? "1" : "0"); } catch (e) { /* private mode */ }
+  if (AUTO) refreshLive(false); else schedulePoll(); setBadge();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.key === "u" || e.key === "U") && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || "")) refreshLive(true);
+});
 function fillDates() {
   $("#dateSel").innerHTML = S.dates.map((d) => `<option value="${d}">${dLabel(d)}${d === S.liveDate ? " · live" : ""}</option>`).join("");
   $("#dateSel").value = S.date || "";
@@ -1162,7 +1214,7 @@ async function init() {
 }
 let rzT = null;
 new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => { resize(); if (doc) full(true); }, 80); }).observe(box);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && live && S.date === live.date && live.session !== "closed") refreshLive(false); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && AUTO && liveOpen() && Date.now() - lastGot > 30000) refreshLive(false); });
 init();
 })();
 </script>

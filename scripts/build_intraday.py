@@ -4,7 +4,7 @@
 One file per New York session: 720 one-minute slots from 04:00 to 15:59 ET (pre-market + regular
 session) for SPY/QQQ/IWM and every ETF in config/universe.json (11 main sectors + sub-sections).
 
-  --live OUT.json        today's session so far (run every ~2 min by scripts/live_loop.py)
+  --live OUT.json        today's session so far (run every minute by scripts/live_loop.py)
   --archive DIR          completed sessions of the last --days days → DIR/<YYYY-MM-DD>.json + DIR/index.json
                          + DIR/summary.json (15-minute closes of every stored session)
   --mock                 synthetic prices, no network (offline test)
