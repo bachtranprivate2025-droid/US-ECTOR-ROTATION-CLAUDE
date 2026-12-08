@@ -89,6 +89,12 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .wintools input[type=range]{flex:1;min-width:180px;accent-color:var(--accent);cursor:grab}
 .wintools input[type=range][disabled]{opacity:.35;cursor:default}
 .winlbl{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.ldr{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.ldr-tag{font-size:10px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:#f2c94c;color:#1a1300}
+.ldr b{color:#f2c94c;font-size:13px}
+.ldr small{color:var(--muted);font-size:11px}
+html[data-theme="light"] .ldr b,html[data-theme="light"] .ldr-hl{color:#9a6b00}
+.ldr-hl{color:#f2c94c}
 .grpc{min-width:96px}
 .grp{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;white-space:nowrap}
 .idx-pair{display:inline-flex;gap:4px}
@@ -697,7 +703,10 @@ function cell(c, x, ctx) {
       let h = "";
       if (x.bybitEtfPerp) h += `<span class="tag">BYBIT ETF</span><div class="chips"><span class="chip e">${x.bybitEtfPerp}</span></div>`;
       if (x.bybitStockPerps && x.bybitStockPerps.length) h += `<span class="tag">BYBIT STOCK</span><div class="chips">${x.bybitStockPerps.map((s) => `<span class="chip s">${s.symbol}</span>`).join("")}</div>`;
-      h += `<div class="${h ? "stk-list" : ""}">${esc(x.stocks)}</div>`;
+      const L = x.leader;
+      const list = esc(x.stocks).replace(L ? new RegExp(`\\b${L.t.replace(".", "\\.")}\\b`) : /$^/, (m) => `<b class="ldr-hl">${m}</b>`);
+      if (L) h = `<div class="ldr" title="${L.basis === "12m" ? "Leader = return 12 tháng cao nhất trong các mã đang trên MA200" : "Chưa mã nào trên MA200 với đủ 12 tháng dữ liệu: leader theo điểm RS đa khung"}"><span class="ldr-tag">★ LEADER</span><b>${esc(L.t)}</b><small>${L.basis === "12m" ? `12T ${fp(L.m12, 1)} · trên MA200` : `điểm RS ${fn(L.score, 1)}`}</small></div>` + h;
+      h += `<div class="${h ? "stk-list" : ""}">${list}</div>`;
       return h;
     }
     case "cat": {

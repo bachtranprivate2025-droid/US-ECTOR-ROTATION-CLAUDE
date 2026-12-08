@@ -94,8 +94,8 @@ class LiveFetcher:
                 last = e
         raise RuntimeError(f"Yahoo {sym}: {last}")
 
-    def daily(self, sym: str) -> list[dict]:
-        res = self._yahoo(sym, {"range": "6mo", "interval": "1d", "includePrePost": "false",
+    def daily(self, sym: str, rng: str = "6mo") -> list[dict]:
+        res = self._yahoo(sym, {"range": rng, "interval": "1d", "includePrePost": "false",
                                 "events": "div,split"})
         ts = res.get("timestamp") or []
         q = (res.get("indicators", {}).get("quote") or [{}])[0]
@@ -264,7 +264,7 @@ class MockFetcher(LiveFetcher):
         if now_ny.time() < datetime.strptime("09:30", "%H:%M").time():
             self.days = [x for x in self.days if x < now_ny.date()]
 
-    def daily(self, sym):
+    def daily(self, sym, rng="6mo"):
         rnd = random.Random(sym)
         drift = rnd.uniform(-0.0015, 0.002)
         vol = rnd.uniform(0.007, 0.02)
@@ -527,6 +527,9 @@ def yahoo_sym(t: str) -> str:
 
 
 def stock_metrics(bars: list[dict], spy: list[dict]) -> dict | None:
+    raw = [b["adj"] for b in bars if b.get("adj")]
+    m12 = rnd(pct(raw[-1], raw[0])) if len(raw) >= 240 else None          # ≈ 12-month return (1y range)
+    above200 = (raw[-1] > sum(raw[-200:]) / 200) if len(raw) >= 200 else None
     e, s = align(bars, spy)
     if len(e) < 25:
         return None
@@ -538,6 +541,7 @@ def stock_metrics(bars: list[dict], spy: list[dict]) -> dict | None:
         out["rs" + key] = rnd(pe - ps) if pe is not None and ps is not None else None
     sd, sw, sm = out["rsD"], out["rsW"], out["rsM"]
     out["score"] = rnd(0.15 * sd + 0.35 * sw + 0.50 * sm) if None not in (sd, sw, sm) else None
+    out["m12"], out["above200"] = m12, above200
     out["_close"] = e[-1]["c"]
     return out
 
@@ -567,6 +571,15 @@ def attach_leaders(items: list[dict], cfg_main: list[dict], stock_daily: dict, s
             r["bybit"] = bybit_stock[r["t"]] + ".P" if r["t"] in bybit_stock else None
         lst.sort(key=lambda r: r["rating"], reverse=True)
         x["leaders"] = lst
+        # Leader = strongest 12-month return among stocks above their SMA200 (the pick that held up in
+        # the SPY-pullback backtest); if none qualifies, the best multi-timeframe RS score.
+        trend = [r for r in lst if r.get("above200") and r.get("m12") is not None]
+        if trend:
+            b = max(trend, key=lambda r: r["m12"]); x["leader"] = dict(t=b["t"], basis="12m", m12=b["m12"], score=b.get("score"))
+        else:
+            sc = [r for r in lst if r.get("score") is not None]
+            b = max(sc, key=lambda r: r["score"]) if sc else None
+            x["leader"] = dict(t=b["t"], basis="score", m12=b.get("m12"), score=b["score"]) if b else None
         x["_leaderClose"] = {t: metrics[t]["_close"] for t in by_t.get(x["ticker"], {}).get("leaders", []) if t in metrics}
 
 
@@ -972,7 +985,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
     sub_lt = {t for e in sub_cfg for t in e["leaders"]}
     leader_t = sorted(main_lt | sub_lt)
     with ThreadPoolExecutor(8) as pool:
-        stock_daily = dict(zip(leader_t, pool.map(lambda t: safe(fetcher.daily, yahoo_sym(t)), leader_t)))
+        # 1y of daily bars so each stock also gets a 12-month return and its SMA200 (leader pick)
+        stock_daily = dict(zip(leader_t, pool.map(lambda t: safe(lambda sym: fetcher.daily(sym, "1y"), yahoo_sym(t)), leader_t)))
     if now.hour * 60 + now.minute < 570:
         today = now.date().isoformat()
         stock_daily = {k: ([b for b in v if b["date"] < today] if v else v) for k, v in stock_daily.items()}
