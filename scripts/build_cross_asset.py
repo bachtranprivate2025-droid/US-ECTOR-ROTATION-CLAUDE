@@ -147,7 +147,7 @@ def group_summary(cls: dict, grp: dict, items: list[dict]) -> dict:
         "above50": sum(1 for x in mem if x.get("aboveMA50")), "above200": sum(1 for x in mem if x.get("aboveMA200")),
         "flow10": round(sum(flows)) if flows else None,
         "best": best["ticker"] if best else None,
-        "perps": grp.get("perpsLive", []),
+        "perps": grp.get("perpsLive", []), "related": grp.get("relatedLive", []),
     }
 
 
@@ -183,9 +183,12 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
     except Exception as ex:  # noqa: BLE001
         log(f"Bybit unavailable: {ex}")
         live, bybit_ok = set(), False
+    def listed(p):  # live Bybit list when it answers, else the checked snapshot in config
+        return (p in live) or not bybit_ok
     for cl in cfg["classes"]:
         for g in cl["groups"]:
-            g["perpsLive"] = [p for p in g.get("perps", []) if (p in live) or not bybit_ok]
+            g["perpsLive"] = [p for p in g.get("perps", []) if listed(p)]
+            g["relatedLive"] = [p for p in g.get("related", []) if listed(p)]
 
     all_perps = {p for cl in cfg["classes"] for g in cl["groups"] for p in g.get("perps", [])}
     items = []
@@ -198,6 +201,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
             sym = f"{e['ticker']}USDT"
             # live list when Bybit answers, else the snapshot in config (bybitAsOf)
             coin = sym in all_perps  # e.g. Bitwise "XRP" ETF vs the XRPUSDT coin perp
+            # perp of the asset the ETF holds (GLD → XAUUSDT, USO → CLUSDT, IBIT → BTCUSDT…)
+            x["bybitPerp"] = (e["perp"] + ".P") if e.get("perp") and listed(e["perp"]) else None
             x["bybitEtfPerp"] = (sym + ".P") if not coin and (sym in live if bybit_ok else e.get("bybit") == sym) else None
             items.append(x)
         except Exception as ex:  # noqa: BLE001
@@ -278,14 +283,21 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         x.pop("_daily", None)
     spy_c = [b["adj"] for b in spy[-LONG_N:]]
     spy_long = [rnd(pct(v, spy_c[0]), 3) for v in spy_c]
+    index_long = {"SPY": spy_long}
+    for t in ("QQQ",):  # NQ tracked with QQQ so its sessions line up with the ETFs
+        by = {b["date"]: b["adj"] for b in daily.get(t) or []}
+        cl_ = [by.get(d) for d in long_dates]
+        first = next((v for v in cl_ if v), None)
+        if first:
+            index_long[t] = [rnd(pct(v, first), 3) if v else None for v in cl_]
 
     return {
         "updatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "asOf": spy[-1]["date"], "session": session, "refreshSeconds": 60,
         "source": "Yahoo Finance chart data + ETFIQ fund flows + Bybit instruments",
         "benchmark": bench, "context": context,
-        "datesLong": [ddmm(d) for d in long_dates], "benchLong": spy_long,
-        "bybitLive": bybit_ok, "bybitAsOf": cfg.get("bybitAsOf"), "preMarket": pre_block,
+        "datesLong": [ddmm(d) for d in long_dates], "benchLong": spy_long, "indexLong": index_long,
+        "bybitLive": bybit_ok, "bybitAsOf": cfg.get("bybitAsOf"), "bybitNote": cfg.get("bybitNote"), "preMarket": pre_block,
         "classes": classes_out, "items": items, "errors": ERR[:50],
     }
 

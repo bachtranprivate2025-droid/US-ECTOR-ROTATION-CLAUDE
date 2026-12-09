@@ -326,6 +326,9 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
       <div><h2 id="chartTitle">Performance tích luỹ</h2><div class="sub" id="chartSub">—</div></div>
       <div class="segs">
         <button class="btn" id="chartReset" style="display:none">✕ Bỏ chọn nhóm</button>
+        <span class="idx-pair" id="idxBtns"><button class="btn idx-btn" data-idx="SPY" title="Hiện / ẩn đường SPY">SPY</button><button class="btn idx-btn" data-idx="NQ" title="Hiện / ẩn đường NQ (theo QQQ)">NQ</button></span>
+        <div class="seg" id="preSeg" title="Chọn nhanh đường hiển thị"><button data-pre="top3">Top 3</button><button data-pre="bot3">Bét 3</button><button data-pre="topbot">Top 3 + Bét 3</button><button data-pre="all">Tất cả</button></div>
+        <div class="seg" id="unitSeg" title="Xếp hạng theo nhóm (ETF tốt nhất mỗi nhóm) hay theo từng ETF"><button data-unit="group">Theo nhóm</button><button data-unit="etf">Theo ETF</button></div>
         <div class="seg" id="winSeg"><button data-win="15">15 phiên</button><button data-win="100">100 phiên</button></div>
         <div class="seg" id="metSeg"><button data-met="perf">Perf %</button><button data-met="rs">RS vs SPY</button></div>
       </div>
@@ -353,8 +356,9 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
         <li><b>Rotation</b>: Leading mạnh / bền · Improving ngắn hạn · Hồi kỹ thuật · Trung tính · Weakening · Lagging — theo dấu RS D, 1W, 1M.</li>
         <li><b>Trend MA</b>: chấm MA20 · MA50 · MA200 (xanh = giá trên MA). Uptrend: giá &gt; MA50 &gt; MA200 · Downtrend: giá &lt; MA50 &lt; MA200 · Hồi phục: trên MA50 nhưng MA50 &lt; MA200 · Điều chỉnh: dưới MA50 nhưng trên MA200.</li>
         <li><b>Đồng thuận</b> của nhóm: mọi ETF cùng dấu RS 1W → tín hiệu đáng tin; lệch dấu → cần kiểm tra lại (thường do ETF hợp đồng tương lai bị roll / contango, hoặc ETF hedge tiền tệ như DXJ).</li>
+        <li><b>Chart</b>: preset Top 3 / Bét 3 / Top 3 + Bét 3 / Tất cả, xếp theo nhóm (ETF tốt nhất mỗi nhóm) hoặc theo từng ETF; nút SPY / NQ bật tắt đường chỉ số (NQ theo QQQ); bấm vào chú thích để bật / tắt từng đường.</li>
         <li><b>RVOL</b> = volume ÷ trung bình 20 phiên trước. <b>Net flow 10 phiên</b>: ETFIQ (USD).</li>
-        <li><b>Mã Bybit</b>: perp của tài sản gốc (BTCUSDT.P, XAUTUSDT.P, XAGUSDT.P…) và perp của chính ETF nếu Bybit có (IBITUSDT.P, EWYUSDT.P…, gắn nhãn BYBIT cạnh mã). Trên TradingView gõ <code>BYBIT:&lt;mã&gt;</code>. Danh sách được kiểm lại với Bybit mỗi lần build và khi mở trang.</li>
+        <li><b>Mã Bybit</b>: nhãn <b>BYBIT</b> = chính ETF có perp (IBITUSDT.P, EWYUSDT.P…); <b>≈ mã</b> = perp của tài sản ETF nắm giữ (GLD/IAU/GLDM ≈ XAUUSDT.P, SLV ≈ XAGUSDT.P, USO ≈ CLUSDT.P dầu WTI, BNO ≈ BZUSDT.P dầu Brent, IBIT ≈ BTCUSDT.P…); "liên quan" = perp ETF cùng chủ đề (GDXUSDT.P mỏ vàng, XLEUSDT.P năng lượng). Bybit chưa có perp khí đốt (UNG/UNL), đồng, bạch kim/palladium, nông sản. Trên TradingView gõ <code>BYBIT:&lt;mã&gt;</code>. Danh sách được kiểm lại với Bybit mỗi lần build và khi mở trang.</li>
         <li>ETF hàng hoá dùng hợp đồng tương lai (USO, UNG, DBC, CORN…) lệch khỏi giá spot theo thời gian vì roll — so cặp trong nhóm để đối chiếu.</li>
       </ul>
     </details>
@@ -381,7 +385,9 @@ const store = {
 };
 const S = { data: null, mode: store.get("xa.mode", "auto"), tab: store.get("xa.tab", "all"), q: "",
             sortKey: null, sortDir: -1, gSortKey: "score", gSortDir: -1, win: +store.get("xa.win", "15") || 15,
-            met: store.get("xa.met", "perf"), focus: null, chart: null, bybit: null, loadedAt: null, error: null };
+            met: store.get("xa.met", "perf"), pre: store.get("xa.pre", "topbot"), unit: store.get("xa.unit", "group"),
+            idx: (() => { try { return Object.assign({ SPY: true, NQ: true }, JSON.parse(store.get("xa.idx", "{}"))); } catch (e) { return { SPY: true, NQ: true }; } })(),
+            hidden: new Set(), focus: null, chart: null, bybit: null, loadedAt: null, error: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -442,6 +448,14 @@ function perpChips(list) {
 function groupPerps(g) {
   const list = (g && g.perps) || [];
   return { list: S.bybit ? list.filter((p) => S.bybit.has(p)) : list, ok: true };
+}
+function underPerp(x) {  // perp of the asset the ETF holds (GLD → XAUUSDT, USO → CLUSDT…)
+  const sym = x.bybitPerp ? x.bybitPerp.replace(/\.P$/, "") : null;
+  return sym && (!S.bybit || S.bybit.has(sym)) ? sym : null;
+}
+function relPerps(g) {
+  const list = (g && g.related) || [];
+  return S.bybit ? list.filter((p) => S.bybit.has(p)) : list;
 }
 function etfPerp(x) {
   const sym = x.ticker + "USDT", coin = groupsAll().some((g) => (g.perps || []).includes(sym));
@@ -534,7 +548,7 @@ function renderGroups() {
       <td><span class="agree ${g.agree ? "y" : "n"}">${g.agree == null ? "—" : g.agree ? "🟢 Đồng thuận" : "🟡 Lệch"}</span></td>
       <td class="num">${g.above50}/${g.count} · ${g.above200}/${g.count}</td>
       <td class="num ${cls(g.flow10)}">${fusd(g.flow10)}</td>
-      <td>${perpChips(p.list) || '<small>—</small>'}</td></tr>`;
+      <td>${perpChips(p.list) || '<small>—</small>'}${relPerps(g).length ? `<small>liên quan: ${perpChips(relPerps(g))}</small>` : ""}</td></tr>`;
   }).join("");
   $("gtable").innerHTML = head + `<tbody>${rows}</tbody>`;
   const lead = gs.filter((g) => /Leading/.test(g.rotation)).length;
@@ -556,32 +570,26 @@ function renderRot() {
 }
 
 // ---------- chart
-function chartSeries() {
+const PRESET_LBL = { top3: "Top 3", bot3: "Bét 3", topbot: "Top 3 + bét 3", all: "Tất cả" };
+function rankedLines() {
   const d = S.data;
-  let list;
-  if (S.focus) list = d.items.filter((x) => x.cls === S.focus.cls && x.group === S.focus.name);
-  else if (S.tab === "all") {
-    const best = groupsAll().filter((g) => isNum(g.score)).sort((a, b) => b.score - a.score);
-    const pick = best.slice(0, 5).concat(best.slice(-3));
-    list = pick.map((g) => d.items.find((x) => x.ticker === g.best)).filter(Boolean);
-  } else {
-    const gs = groupsAll().filter((g) => g.cls === S.tab);
-    list = gs.map((g) => d.items.find((x) => x.ticker === g.best)).filter(Boolean);
-  }
-  return list;
+  if (S.unit === "etf") return d.items.filter(inTab).filter((x) => isNum(x.score)).sort((a, b) => b.score - a.score);
+  return groupsAll().filter((g) => (S.tab === "all" || g.cls === S.tab) && isNum(g.score)).sort((a, b) => b.score - a.score)
+    .map((g) => d.items.find((x) => x.ticker === g.best)).filter(Boolean);
 }
-function benchWin() {
-  const L = S.data.benchLong || [];
-  if (S.win === 100) return L;
-  const s = L.slice(-15), b = s[0];
-  return s.map((v) => (isNum(v) && isNum(b) ? ((1 + v / 100) / (1 + b / 100) - 1) * 100 : null));
+function chartSeries() {
+  if (S.focus) return S.data.items.filter((x) => x.cls === S.focus.cls && x.group === S.focus.name);
+  const r = rankedLines();
+  if (S.pre === "top3") return r.slice(0, 3);
+  if (S.pre === "bot3") return r.slice(-3);
+  if (S.pre === "topbot") return r.length <= 6 ? r : r.slice(0, 3).concat(r.slice(-3));
+  return r;
 }
+const rebase = (s) => { const b = s[0]; return s.map((v) => (isNum(v) && isNum(b) ? ((1 + v / 100) / (1 + b / 100) - 1) * 100 : null)); };
+function longWin(L) { L = L || []; return S.win === 100 ? L : rebase(L.slice(-15)); }
+function benchWin() { return longWin(((S.data.indexLong || {}).SPY) || S.data.benchLong); }
 function seriesWin(x) {
-  if (S.win === 100) return x.perfLong || [];
-  if (x.perfLong && x.perfLong.length >= 15) {
-    const s = x.perfLong.slice(-15), b = s[0];
-    return s.map((v) => (isNum(v) && isNum(b) ? ((1 + v / 100) / (1 + b / 100) - 1) * 100 : null));
-  }
+  if (x.perfLong && x.perfLong.length >= 15) return longWin(x.perfLong);
   return x.perf15 || [];
 }
 function renderChart() {
@@ -589,32 +597,41 @@ function renderChart() {
   const list = chartSeries(), bench = benchWin();
   const labels = S.win === 100 ? d.datesLong : (d.datesLong || []).slice(-15);
   const rs = S.met === "rs";
-  const ds = list.map((x, i) => {
-    const s = seriesWin(x);
-    const data = rs ? s.map((v, j) => (isNum(v) && isNum(bench[j]) ? v - bench[j] : null)) : s;
-    return { label: x.ticker, data, borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], borderWidth: 2, pointRadius: S.win === 15 ? 2 : 0, tension: .25, spanGaps: true };
-  });
-  if (!rs) ds.push({ label: "SPY", data: bench, borderColor: th.bench, borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0, tension: .25 });
-  const hasData = labels && labels.length && ds.some((x) => x.data && x.data.some(isNum));
+  const rel = (s) => (rs ? s.map((v, j) => (isNum(v) && isNum(bench[j]) ? v - bench[j] : null)) : s);
+  const lines = list.map((x, i) => ({ key: x.ticker, label: x.ticker, sub: x.group, data: rel(seriesWin(x)), color: colors[i % colors.length], dash: [] }));
+  // index lines: SPY (benchmark, flat 0 in RS mode) and NQ via QQQ
+  const idx = [];
+  if (!rs) idx.push({ key: "SPY", label: "SPY", sub: "S&P 500", data: bench, color: th.bench, dash: [5, 4], idx: true });
+  const q = (d.indexLong || {}).QQQ;
+  if (q) idx.push({ key: "NQ", label: "NQ", sub: "theo QQQ", data: rel(longWin(q)), color: isLight() ? "#8b5cf6" : "#b77cff", dash: [2, 3], idx: true });
+  const all = lines.concat(idx);
+  const hasData = labels && labels.length && lines.some((x) => x.data && x.data.some(isNum));
   $("chartPanel").style.display = hasData ? "" : "none";
   if (!hasData) return;
-  $("chartTitle").textContent = S.focus ? `Nhóm ${S.focus.name}` : S.tab === "all" ? "Top 5 & bét 3 nhóm (ETF tốt nhất mỗi nhóm)" : `${classOf(S.tab).label} — ETF tốt nhất mỗi nhóm`;
-  $("chartSub").textContent = `${rs ? "RS vs SPY tích luỹ (điểm %)" : "Performance tích luỹ %"} · ${S.win} phiên${hasData ? "" : " · chưa có lịch sử giá trong bản dữ liệu này"}`;
+  const base = S.unit === "etf" ? "ETF" : "nhóm (ETF tốt nhất mỗi nhóm)";
+  $("chartTitle").textContent = S.focus ? `Nhóm ${S.focus.name}` : `${PRESET_LBL[S.pre]} ${base}${S.tab === "all" ? "" : " · " + classOf(S.tab).label}`;
+  $("chartSub").textContent = `${rs ? "RS vs SPY tích luỹ (điểm %)" : "Performance tích luỹ %"} · ${S.win} phiên · bấm vào chú thích để bật / tắt từng đường`;
   $("chartReset").style.display = S.focus ? "" : "none";
   document.querySelectorAll("#winSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.win === S.win));
   document.querySelectorAll("#metSeg button").forEach((b) => b.classList.toggle("on", b.dataset.met === S.met));
-  $("legend").innerHTML = list.map((x, i) => {
-    const s = seriesWin(x), last = s.length ? s[s.length - 1] : null, bl = bench.length ? bench[bench.length - 1] : null;
-    const v = rs ? (isNum(last) && isNum(bl) ? last - bl : null) : last;
-    return `<span class="lg"><i style="background:${colors[i % colors.length]}"></i><b>${esc(x.ticker)}</b><small>${esc(x.group)}</small><span class="${cls(v)}">${rs ? fn(v) : fp(v)}</span></span>`;
-  }).join("") + (rs ? "" : `<span class="lg idx"><i style="background:${th.bench}"></i><b>SPY</b><span class="${cls(bench[bench.length - 1])}">${fp(bench[bench.length - 1])}</span></span>`);
+  document.querySelectorAll("#preSeg button").forEach((b) => { b.classList.toggle("on", !S.focus && b.dataset.pre === S.pre); b.disabled = !!S.focus; });
+  document.querySelectorAll("#unitSeg button").forEach((b) => { b.classList.toggle("on", b.dataset.unit === S.unit); b.disabled = !!S.focus; });
+  document.querySelectorAll("#idxBtns button").forEach((b) => b.classList.toggle("on", !!S.idx[b.dataset.idx]));
+  const off = (l) => (l.idx ? !S.idx[l.key] : S.hidden.has(l.key));
+  $("legend").innerHTML = all.map((l) => {
+    const v = l.data.length ? l.data[l.data.length - 1] : null;
+    return `<span class="lg${l.idx ? " idx" : ""}" data-line="${esc(l.key)}" data-isidx="${l.idx ? 1 : ""}" style="cursor:pointer;${off(l) ? "opacity:.35" : ""}" title="Bấm để bật / tắt"><i style="background:${l.color}"></i><b>${esc(l.label)}</b><small>${esc(l.sub)}</small><span class="${cls(v)}">${rs ? fn(v) : fp(v)}</span></span>`;
+  }).join("") + (S.hidden.size ? `<button class="btn" id="showAll" style="padding:3px 10px;font-size:12px">Hiện lại tất cả</button>` : "");
   if (typeof Chart === "undefined") return;
   if (S.chart) S.chart.destroy();
   S.chart = new Chart($("chart"), {
-    type: "line", data: { labels, datasets: ds },
+    type: "line",
+    data: { labels, datasets: all.map((l) => ({ label: l.label, data: l.data, borderColor: l.color, backgroundColor: l.color, borderDash: l.dash,
+      borderWidth: l.idx ? 1.6 : 2, pointRadius: l.idx || S.win === 100 ? 0 : 2, tension: .25, spanGaps: true, hidden: off(l) })) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
       plugins: { legend: { display: false }, tooltip: { backgroundColor: th.tipBg, borderColor: th.tipBd, borderWidth: 1, titleColor: th.tipTitle, bodyColor: th.tipBody,
+        itemSort: (a, b) => b.parsed.y - a.parsed.y,
         callbacks: { label: (c) => ` ${c.dataset.label}: ${rs ? fn(c.parsed.y) : fp(c.parsed.y)}` } } },
       scales: {
         x: { grid: { color: th.grid }, ticks: { color: th.tick, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } },
@@ -634,7 +651,7 @@ const dot = (b) => `<i class="${b === true ? "on" : b === false ? "off" : ""}"><
 const COLS = [
   { k: "rank", l: "#", v: (x) => (S.tab === "all" ? x.rankAll : x.rank), asc: true, cell: (x) => `<td class="rankc stk">${(S.tab === "all" ? x.rankAll : x.rank) ?? "—"}</td>`, th: "stk" },
   { k: "ticker", l: "ETF", s: "Mã · tên", v: (x) => x.ticker, txt: true, th: "stk2",
-    cell: (x) => { const e = etfPerp(x); return `<td class="idc stk2"><a href="${tvLink(x.ticker)}" target="_blank" rel="noopener"><b>${esc(x.ticker)}</b></a>${e ? ` <span class="ldr-tag" title="Có perp trên Bybit">BYBIT</span>` : ""}<small>${esc(x.name)}</small>${e ? `<small class="num" style="color:#f7a600">${esc(e)}.P</small>` : ""}</td>`; } },
+    cell: (x) => { const e = etfPerp(x); return `<td class="idc stk2"><a href="${tvLink(x.ticker)}" target="_blank" rel="noopener"><b>${esc(x.ticker)}</b></a>${e ? ` <span class="ldr-tag" title="Có perp trên Bybit">BYBIT</span>` : ""}<small>${esc(x.name)}</small>${e ? `<small class="num" style="color:#f7a600">${esc(e)}.P</small>` : underPerp(x) ? `<small class="num" style="color:#f7a600" title="Perp Bybit của tài sản ETF nắm giữ">≈ ${esc(underPerp(x))}.P</small>` : ""}</td>`; } },
   { k: "group", l: "Nhóm", v: (x) => x.group, txt: true, cell: (x) => `<td class="grpc"><span class="grp">${classOf(x.cls).icon} ${esc(x.group)}</span></td>` },
   { k: "strength", l: "Sức mạnh", s: "/5", v: (x) => (S.tab === "all" ? x.strengthAll : x.strength), cell: (x) => `<td class="strc">${strHtml(S.tab === "all" ? x.strengthAll : x.strength)}</td>` },
   { k: "price", l: "Giá", v: (x) => x.price, cell: (x) => { const v = dayVal(x); return `<td class="num pc"><span class="big">${fpx(v.pre ? x.pre.price : x.price)}</span>${v.pre ? `<small>pre · ${esc(x.pre.status)}</small>` : ""}</td>`; } },
@@ -657,8 +674,14 @@ const COLS = [
   { k: "fromHigh52", l: "Cách đỉnh", s: "52 tuần", v: (x) => x.fromHigh52, cell: (x) => `<td class="num ${x.fromHigh52 > -3 ? "pos" : x.fromHigh52 < -20 ? "neg" : "amb"}">${fp(x.fromHigh52, 1)}${x.high52Full === false ? "<small>&lt; 1 năm</small>" : ""}</td>` },
   { k: "flow", l: "Net flow", s: "10 phiên · ETFIQ", v: (x) => x.etfFlowTotal10,
     cell: (x) => `<td class="num">${x.etfFlowCoverage === "daily" ? `<span class="${cls(x.etfFlowTotal10)}">${fusd(x.etfFlowTotal10)}</span><small>3 phiên ${fusd(x.etfFlow3)}</small>` : x.etfFlowCoverage === "monthly" ? `<span class="${cls(x.etfFlowMonthly)}">${fusd(x.etfFlowMonthly)}</span><small>tháng ${esc(x.etfFlowAsOf)}</small>` : "<small>N/A</small>"}</td>` },
-  { k: "perp", l: "Mã Bybit", s: "perp tài sản gốc · ETF", v: (x) => ((groupOf(x) || {}).perps || []).length + (etfPerp(x) ? 10 : 0),
-    cell: (x) => { const p = groupPerps(groupOf(x)); const e = etfPerp(x); return `<td>${perpChips(p.list)}${e ? perpChips([e]) : ""}${!p.list.length && !e ? "<small>—</small>" : ""}</td>`; } },
+  { k: "perp", l: "Mã Bybit", s: "ETF · tài sản gốc · liên quan", v: (x) => (etfPerp(x) ? 100 : 0) + (underPerp(x) ? 10 : 0) + groupPerps(groupOf(x)).list.length,
+    cell: (x) => {
+      const g = groupOf(x), e = etfPerp(x), u = underPerp(x);
+      const others = groupPerps(g).list.filter((p) => p !== u), rel = relPerps(g);
+      const html = (e ? perpChips([e]) : "") + (u ? perpChips([u]) : "") + (others.length ? `<div style="opacity:.75">${perpChips(others)}</div>` : "") +
+        (rel.length ? `<small>liên quan: ${perpChips(rel)}</small>` : "");
+      return `<td style="min-width:130px">${html || "<small>—</small>"}</td>`;
+    } },
 ];
 function renderTable() {
   const list = S.data.items.filter(inTab).filter(matchQ);
@@ -680,7 +703,7 @@ function renderTable() {
 function renderFoot() {
   const d = S.data;
   $("foot").innerHTML = `Nguồn: ${esc(d.source)}. Benchmark ${esc(d.benchmark)}. Mã Bybit: ${S.bybit ? "kiểm tra trực tiếp với Bybit" : d.bybitLive ? "theo danh sách Bybit lúc build" : "theo danh sách đã kiểm " + esc(dmy(d.bybitAsOf))}.` +
-    (d.errors && d.errors.length ? ` <span class="err">${d.errors.length} lỗi nguồn</span> <small>(${esc(d.errors.slice(0, 3).join(" · "))})</small>` : "");
+    (d.bybitNote ? ` <small>${esc(d.bybitNote)}.</small>` : "") + (d.errors && d.errors.length ? ` <span class="err">${d.errors.length} lỗi nguồn</span> <small>(${esc(d.errors.slice(0, 3).join(" · "))})</small>` : "");
 }
 function renderAll() {
   if (!S.data) return;
@@ -728,13 +751,18 @@ function setTheme(t) {
   if (S.data) renderChart();
 }
 document.addEventListener("click", (ev) => {
-  const t = ev.target.closest("[data-tab],[data-mode],[data-theme],[data-win],[data-met],th[data-k],th[data-gk],tr.grow");
+  if (ev.target.closest("#showAll")) { S.hidden.clear(); renderChart(); return; }
+  const t = ev.target.closest("[data-tab],[data-mode],[data-theme],[data-win],[data-met],[data-pre],[data-unit],[data-idx],[data-line],th[data-k],th[data-gk],tr.grow");
   if (!t) return;
   if (t.dataset.tab) { S.tab = t.dataset.tab; store.set("xa.tab", S.tab); S.focus = null; S.sortKey = null; renderAll(); }
   else if (t.dataset.mode) { S.mode = t.dataset.mode; store.set("xa.mode", S.mode); renderAll(); }
   else if (t.dataset.theme) setTheme(t.dataset.theme);
   else if (t.dataset.win) { S.win = +t.dataset.win; store.set("xa.win", S.win); renderChart(); }
   else if (t.dataset.met) { S.met = t.dataset.met; store.set("xa.met", S.met); renderChart(); }
+  else if (t.dataset.pre) { S.pre = t.dataset.pre; store.set("xa.pre", S.pre); S.hidden.clear(); renderChart(); }
+  else if (t.dataset.unit) { S.unit = t.dataset.unit; store.set("xa.unit", S.unit); S.hidden.clear(); renderChart(); }
+  else if (t.dataset.idx || (t.dataset.line && t.dataset.isidx)) { const k = t.dataset.idx || t.dataset.line; S.idx[k] = !S.idx[k]; store.set("xa.idx", JSON.stringify(S.idx)); renderChart(); }
+  else if (t.dataset.line) { const k = t.dataset.line; if (S.hidden.has(k)) S.hidden.delete(k); else S.hidden.add(k); renderChart(); }
   else if (t.dataset.k) { const k = t.dataset.k, c = COLS.find((x) => x.k === k); if (S.sortKey === k) S.sortDir *= -1; else { S.sortKey = k; S.sortDir = c.asc || c.txt ? 1 : -1; } renderTable(); }
   else if (t.dataset.gk) { const k = t.dataset.gk, c = GCOLS.find((x) => x.k === k); if (S.gSortKey === k) S.gSortDir *= -1; else { S.gSortKey = k; S.gSortDir = c.asc || c.txt ? 1 : -1; } renderGroups(); }
   else if (t.classList.contains("grow")) {

@@ -35,16 +35,22 @@
           "etfs": [
             {
               "ticker": "GLD",
-              "name": "SPDR Gold Shares"
+              "name": "SPDR Gold Shares",
+              "perp": "XAUUSDT"
             },
             {
               "ticker": "IAU",
-              "name": "iShares Gold Trust"
+              "name": "iShares Gold Trust",
+              "perp": "XAUUSDT"
             },
             {
               "ticker": "GLDM",
-              "name": "SPDR Gold MiniShares"
+              "name": "SPDR Gold MiniShares",
+              "perp": "XAUUSDT"
             }
+          ],
+          "related": [
+            "GDXUSDT"
           ]
         },
         {
@@ -56,11 +62,13 @@
           "etfs": [
             {
               "ticker": "SLV",
-              "name": "iShares Silver Trust"
+              "name": "iShares Silver Trust",
+              "perp": "XAGUSDT"
             },
             {
               "ticker": "SIVR",
-              "name": "abrdn Physical Silver"
+              "name": "abrdn Physical Silver",
+              "perp": "XAGUSDT"
             }
           ]
         },
@@ -97,16 +105,24 @@
         {
           "name": "Dầu thô",
           "theme": "OPEC+, tồn kho EIA, địa chính trị Trung Đông",
-          "perps": [],
+          "perps": [
+            "CLUSDT",
+            "BZUSDT"
+          ],
           "etfs": [
             {
               "ticker": "USO",
-              "name": "United States Oil Fund (WTI)"
+              "name": "United States Oil Fund (WTI)",
+              "perp": "CLUSDT"
             },
             {
               "ticker": "BNO",
-              "name": "United States Brent Oil Fund"
+              "name": "United States Brent Oil Fund",
+              "perp": "BZUSDT"
             }
+          ],
+          "related": [
+            "XLEUSDT"
           ]
         },
         {
@@ -156,6 +172,10 @@
               "ticker": "GSG",
               "name": "iShares S&P GSCI Commodity"
             }
+          ],
+          "related": [
+            "CLUSDT",
+            "XAUUSDT"
           ]
         }
       ]
@@ -175,15 +195,18 @@
             {
               "ticker": "IBIT",
               "name": "iShares Bitcoin Trust",
-              "bybit": "IBITUSDT"
+              "bybit": "IBITUSDT",
+              "perp": "BTCUSDT"
             },
             {
               "ticker": "FBTC",
-              "name": "Fidelity Wise Origin Bitcoin"
+              "name": "Fidelity Wise Origin Bitcoin",
+              "perp": "BTCUSDT"
             },
             {
               "ticker": "GBTC",
-              "name": "Grayscale Bitcoin Trust"
+              "name": "Grayscale Bitcoin Trust",
+              "perp": "BTCUSDT"
             }
           ]
         },
@@ -196,11 +219,13 @@
           "etfs": [
             {
               "ticker": "ETHA",
-              "name": "iShares Ethereum Trust"
+              "name": "iShares Ethereum Trust",
+              "perp": "ETHUSDT"
             },
             {
               "ticker": "FETH",
-              "name": "Fidelity Ethereum Fund"
+              "name": "Fidelity Ethereum Fund",
+              "perp": "ETHUSDT"
             }
           ]
         },
@@ -213,11 +238,13 @@
           "etfs": [
             {
               "ticker": "BSOL",
-              "name": "Bitwise Solana Staking"
+              "name": "Bitwise Solana Staking",
+              "perp": "SOLUSDT"
             },
             {
               "ticker": "GSOL",
-              "name": "Grayscale Solana Staking"
+              "name": "Grayscale Solana Staking",
+              "perp": "SOLUSDT"
             }
           ]
         },
@@ -230,19 +257,23 @@
           "etfs": [
             {
               "ticker": "XRP",
-              "name": "Bitwise XRP ETF"
+              "name": "Bitwise XRP ETF",
+              "perp": "XRPUSDT"
             },
             {
               "ticker": "XRPC",
-              "name": "Canary XRP ETF"
+              "name": "Canary XRP ETF",
+              "perp": "XRPUSDT"
             },
             {
               "ticker": "XRPZ",
-              "name": "Franklin XRP ETF"
+              "name": "Franklin XRP ETF",
+              "perp": "XRPUSDT"
             },
             {
               "ticker": "GXRP",
-              "name": "Grayscale XRP Trust"
+              "name": "Grayscale XRP Trust",
+              "perp": "XRPUSDT"
             }
           ]
         },
@@ -441,5 +472,6 @@
       ]
     }
   ],
-  "bybitAsOf": "2026-12-09"
+  "bybitAsOf": "2026-12-09",
+  "bybitNote": "Bybit không có perp khí đốt, đồng, bạch kim/palladium, nông sản (kiểm 09/12/2026)"
 }
