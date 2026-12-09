@@ -49,7 +49,7 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .modes .note{color:var(--dim);font-size:12px;margin-left:auto}
 
 /* cards */
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--accent-b);border-radius:4px;padding:12px 14px;min-width:0}
 .card .lbl{color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
 .card .val{font-size:19px;font-weight:700;margin:3px 0 2px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -299,12 +299,29 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
     <span class="note">ETF niêm yết Mỹ · giờ New York · Pre-market 04:00–09:30</span>
   </div>
 
-  <section class="cards" id="cards"><div class="card"><div class="lbl">Đang tải…</div><div class="val">—</div></div></section>
-
   <div class="toolbar">
     <div class="tabs" id="tabs"></div>
     <input class="search" id="search" placeholder="Lọc mã / tên / nhóm…" />
   </div>
+
+  <section class="panel" id="chartPanel" style="margin-top:10px">
+    <div class="ph">
+      <div><h2 id="chartTitle">Performance tích luỹ</h2><div class="sub" id="chartSub">—</div></div>
+      <div class="segs">
+        <button class="btn" id="chartReset" style="display:none">✕ Bỏ chọn nhóm</button>
+        <span class="idx-pair" id="idxBtns"><button class="btn idx-btn" data-idx="SPY" title="Hiện / ẩn đường SPY">SPY</button><button class="btn idx-btn" data-idx="NQ" title="Hiện / ẩn đường NQ (theo QQQ)">NQ</button></span>
+        <div class="seg" id="preSeg" title="Chọn nhanh đường hiển thị"><button data-pre="top3">Top 3</button><button data-pre="bot3">Bét 3</button><button data-pre="topbot">Top 3 + Bét 3</button><button data-pre="all">Tất cả</button></div>
+        <div class="seg" id="unitSeg" title="Xếp hạng theo nhóm (ETF tốt nhất mỗi nhóm) hay theo từng ETF"><button data-unit="group">Theo nhóm</button><button data-unit="etf">Theo ETF</button></div>
+        <div class="seg" id="winSeg"><button data-win="15">15 phiên</button><button data-win="100">100 phiên</button></div>
+        <div class="seg" id="metSeg"><button data-met="perf">Perf %</button><button data-met="rs">RS vs SPY</button></div>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+  </section>
+
+  <section class="cards" id="cards"><div class="card"><div class="lbl">Đang tải…</div><div class="val">—</div></div></section>
+
 
   <section class="panel">
     <div class="ph">
@@ -321,21 +338,6 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
     <div class="rotcols" id="rotcols"></div>
   </section>
 
-  <section class="panel" id="chartPanel">
-    <div class="ph">
-      <div><h2 id="chartTitle">Performance tích luỹ</h2><div class="sub" id="chartSub">—</div></div>
-      <div class="segs">
-        <button class="btn" id="chartReset" style="display:none">✕ Bỏ chọn nhóm</button>
-        <span class="idx-pair" id="idxBtns"><button class="btn idx-btn" data-idx="SPY" title="Hiện / ẩn đường SPY">SPY</button><button class="btn idx-btn" data-idx="NQ" title="Hiện / ẩn đường NQ (theo QQQ)">NQ</button></span>
-        <div class="seg" id="preSeg" title="Chọn nhanh đường hiển thị"><button data-pre="top3">Top 3</button><button data-pre="bot3">Bét 3</button><button data-pre="topbot">Top 3 + Bét 3</button><button data-pre="all">Tất cả</button></div>
-        <div class="seg" id="unitSeg" title="Xếp hạng theo nhóm (ETF tốt nhất mỗi nhóm) hay theo từng ETF"><button data-unit="group">Theo nhóm</button><button data-unit="etf">Theo ETF</button></div>
-        <div class="seg" id="winSeg"><button data-win="15">15 phiên</button><button data-win="100">100 phiên</button></div>
-        <div class="seg" id="metSeg"><button data-met="perf">Perf %</button><button data-met="rs">RS vs SPY</button></div>
-      </div>
-    </div>
-    <div class="legend" id="legend"></div>
-    <div class="chartbox"><canvas id="chart"></canvas></div>
-  </section>
 
   <div class="tablecard" id="tablecard">
     <div class="fsbar"><b>Bảng ETF</b><button class="btn" id="fsClose">✕ Đóng</button></div>
