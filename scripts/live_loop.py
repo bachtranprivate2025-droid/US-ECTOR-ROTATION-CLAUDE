@@ -28,6 +28,7 @@ INTRA_EVERY = 60               # intraday-live.json cadence (seconds)
 FULL_EVERY = 60                # rotation.json cadence (seconds); a slower build simply skips ticks
 FULL_WAIT = 45                 # seconds into a tick to wait for the daily build before publishing
 TICK_OFFSET = 6                # seconds after the minute: Yahoo has closed the previous 1-minute bar
+XA_EVERY = 120                 # cross_asset.json cadence (seconds), built in the background
 BUDGET = 5 * 3600 + 40 * 60    # stay below the 6 h job limit
 OPEN, CLOSE = dtime(4, 0), dtime(16, 15)   # pre-market start → shortly after the close
 BRANCH = "live-data"
@@ -78,6 +79,8 @@ def main() -> int:
     start = time.time()
     out = os.path.join(tempfile.gettempdir(), "live", "rotation.json")
     intra = os.path.join(tempfile.gettempdir(), "live", "intraday-live.json")
+    xa = os.path.join(tempfile.gettempdir(), "live", "cross_asset.json")
+    xa_proc, xa_t0 = None, 0.0
     builds = fails = 0
     archived = False
     full, full_t0, last_full, full_log, last_dur = None, 0.0, 0.0, None, 0.0
@@ -110,6 +113,20 @@ def main() -> int:
             full = subprocess.Popen([sys.executable, "scripts/build_data.py", "--out", out + ".tmp"],
                                     text=True, stdout=subprocess.DEVNULL, stderr=full_log)
             full_t0 = last_full = t0
+        # cross-asset tracker (commodity / crypto / world ETFs): own cadence, never blocks the tick
+        if xa_proc is not None and xa_proc.poll() is not None:
+            if xa_proc.returncode == 0 and os.path.exists(xa + ".tmp"):
+                os.replace(xa + ".tmp", xa)
+            else:
+                print("cross-asset build failed", flush=True)
+            xa_proc = None
+        elif xa_proc is not None and t0 - xa_t0 > 600:
+            xa_proc.kill(); xa_proc = None
+            print("cross-asset build timed out", flush=True)
+        if xa_proc is None and t0 - xa_t0 >= XA_EVERY:
+            xa_proc = subprocess.Popen([sys.executable, "scripts/build_cross_asset.py", "--out", xa + ".tmp"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            xa_t0 = t0
         fresh = False
         # intraday bars every minute; a failed build keeps the previous file
         try:
@@ -145,7 +162,7 @@ def main() -> int:
             nonlocal builds, fails
             if not os.path.exists(out):   # never publish a commit without rotation.json
                 return
-            files = {k: v for k, v in (("rotation.json", out), ("intraday-live.json", intra)) if os.path.exists(v)}
+            files = {k: v for k, v in (("rotation.json", out), ("intraday-live.json", intra), ("cross_asset.json", xa)) if os.path.exists(v)}
             try:
                 publish(files)
                 builds += 1

@@ -37,10 +37,14 @@ jobs:
       - name: Build data/rotation.json (Yahoo · ETFIQ · TradingView · Bybit)
         run: python scripts/build_data.py
 
+      - name: Build data/cross_asset.json (Commodity · Crypto · World ETF)
+        continue-on-error: true
+        run: python scripts/build_cross_asset.py
+
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp index.html intraday.html livesrc.js .nojekyll _site/
+          cp index.html intraday.html cross-asset.html livesrc.js .nojekyll _site/
           cp -r data _site/
 
       - uses: actions/configure-pages@v5

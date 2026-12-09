@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0b0c" />
+<meta name="description" content="Commodity, crypto and world ETF rotation tracker" />
+<title>Cross-Asset ETF Tracker · Commodity · Crypto · World</title>
+<meta name="claude:search" content="Dark trading dashboard tracking commodity, crypto and world-market ETFs against SPY. Ranks ETFs and groups by relative strength, rotation label, moving-average trend and fund flows, with sortable tables, rotation alerts and a performance chart. A cross-asset rotation tracker or ETF relative strength screener." />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("rot.theme")||"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<style>
+:root{
+  --bg:#0b0b0c; --panel:#121214; --panel2:#18181b; --line:#25252a; --line2:#34343a;
+  --text:#ececec; --muted:#a0a0a6; --dim:#6b6b72;
+  --accent:#e6b07a; --accent-d:#241b12; --accent-b:#5c4630; --hover:#17130f;
+  --green:#45c97c; --green2:#14532d; --red:#ef6a6a; --amber:#ffd166; --blue:#4ea8ff; --purple:#c084fc;
+  --chip:#1a1a1a; --mono:"JetBrains Mono","IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+.wrap{max-width:1500px;margin:0 auto;padding:20px 18px 40px}
+.num,.big,.lg span,.rot small{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--green)} .neg{color:var(--red)} .flat{color:var(--muted)}
+small,.sub{color:var(--muted);font-size:12px}
+
+/* header */
+header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.kicker{color:var(--accent);font-size:11px;letter-spacing:.14em;font-weight:700;text-transform:uppercase}
+h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:var(--accent)}
+.lede{color:var(--muted);font-size:13px;margin:0}
+.status{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;
+  border:1px solid var(--line2);background:var(--panel2);white-space:nowrap}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.badge.live{border-color:var(--accent-b);background:var(--accent-d);color:#f0d2b0} .badge.live .dot{background:var(--accent);box-shadow:0 0 0 3px #e6b07a33;animation:pulse 1.6s infinite}
+.badge.done .dot{background:var(--blue)} .badge.warn{border-color:#6b2020;background:#2a0f0f;color:#ffb3b3} .badge.warn .dot{background:var(--red)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #e6b07a00}}
+.meta{color:var(--muted);font-size:12px;text-align:right}
+
+/* mode control */
+.modes{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 12px}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px}
+.seg button{background:none;border:0;color:var(--muted);padding:6px 14px;border-radius:3px;font:inherit;font-size:13px;cursor:pointer;font-weight:600}
+.seg button.on{background:var(--accent-d);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-b)}
+.modes .note{color:var(--dim);font-size:12px;margin-left:auto}
+
+/* cards */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--accent-b);border-radius:4px;padding:12px 14px;min-width:0}
+.card .lbl{color:var(--accent);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.card .val{font-size:19px;font-weight:700;margin:3px 0 2px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .val.g{color:var(--green)} .card .val.r{color:var(--red)}
+
+/* panels */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin-top:12px}
+.panel.pfs{position:fixed;inset:0;z-index:60;margin:0;border-radius:0;overflow:auto;padding:16px 20px}
+.panel.pfs .chartbox{height:calc(100vh - 250px);min-height:320px}
+.panel.pfs .lmapwrap{max-height:none}
+.fsbtn{padding:4px 9px;font-size:14px;line-height:1}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.ph h2{margin:0;color:var(--accent);font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:800}
+.ph .sub{margin-top:2px}
+.pill{display:inline-block;padding:3px 9px;border-radius:3px;font-size:11px;font-weight:700;border:1px solid var(--line2);background:var(--chip);color:var(--muted);white-space:nowrap}
+.pill.ok{background:#0b2414;border-color:#1d6b3a;color:var(--green)}
+.pill.acc{background:var(--accent-d);border-color:var(--accent-b);color:var(--accent)}
+.pill.wait{background:#2a2108;border-color:#6b5520;color:var(--amber)}
+.pill.no{background:#2a0f0f;border-color:#6b2020;color:#ff8a8a}
+.callout{margin-top:10px;background:#16120d;border:1px solid #3a2e20;border-left:3px solid var(--accent-b);border-radius:3px;padding:10px 12px;font-weight:600}
+.callout.ok{background:#07170d;border-color:#1d5c34;border-left-color:var(--green)}
+.rule{color:var(--dim);font-size:11.5px;margin-top:8px}
+.explain{color:var(--muted);font-size:12.5px;margin:10px 2px 0}
+.rotlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:10px}
+.rot{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:8px 10px;font-size:13px}
+.rot b{font-weight:700}
+.rot .d{color:var(--muted);font-size:11.5px;min-width:38px}
+
+/* chart */
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.lg{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border:1px solid var(--line);border-radius:3px;padding:3px 10px;font-size:12px}
+.lg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.lg small{font-size:10.5px}
+.chartbox{position:relative;height:340px;margin-top:6px}
+.pager{display:flex;justify-content:center;gap:6px;margin-top:8px}
+.pager button{min-width:32px;height:30px;border-radius:3px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit}
+.pager button.on{background:var(--accent-d);border-color:var(--accent-b);color:var(--accent);font-weight:700}
+.pager button:disabled{opacity:.35;cursor:default}
+
+/* leader map */
+.wintools{display:flex;align-items:center;gap:12px;margin:8px 0 2px;flex-wrap:wrap}
+.wintools input[type=range]{flex:1;min-width:180px;accent-color:var(--accent);cursor:grab}
+.wintools input[type=range][disabled]{opacity:.35;cursor:default}
+.winlbl{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+.ldr{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.ldr-tag{font-size:10px;font-weight:700;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:#f2c94c;color:#1a1300}
+.ldr b{color:#f2c94c;font-size:13px}
+.ldr small{color:var(--muted);font-size:11px}
+html[data-theme="light"] .ldr b,html[data-theme="light"] .ldr-hl{color:#9a6b00}
+.ldr-hl{color:#f2c94c}
+.grpc{min-width:96px}
+.grp{display:inline-block;padding:2px 7px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;white-space:nowrap}
+.idx-pair{display:inline-flex;gap:4px}
+.idx-btn{font-weight:600;opacity:.55}
+.idx-btn.on{opacity:1;border-color:var(--accent-b);color:var(--accent)}
+.lg.idx b{text-decoration:underline dotted}
+.live-btn{font-weight:600;border-color:var(--green);color:var(--green)}
+.live-btn[disabled]{opacity:.6;cursor:wait}
+.segs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.lmapwrap{overflow-x:auto;margin-top:12px;padding-bottom:4px}
+.lmap{display:grid;grid-template-columns:repeat(var(--n,11),minmax(96px,1fr));gap:8px;align-items:end;min-width:calc(var(--n,11) * 104px)}
+.lcol{display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
+.lhead{text-align:center;font-family:var(--mono);font-size:12px;font-weight:700;margin-bottom:5px}
+.lhead small{display:block;color:var(--dim);font-family:inherit;font-weight:500;font-size:10px}
+.lb.weak{opacity:.45}
+.lb{display:block;text-align:center;text-shadow:0 1px 2px #000a;padding:6px 4px 5px;border-bottom:1px solid var(--bg);color:#fff;line-height:1.25;position:relative}
+.lb:first-of-type{border-radius:3px 3px 0 0} .lb:last-of-type{border-bottom:0;border-radius:0 0 3px 3px}
+.lb:hover{outline:1px solid var(--accent);z-index:1}
+.lb b{font-family:var(--mono);font-size:13px;letter-spacing:.03em}
+.lb .lp{display:block;font-family:var(--mono);font-size:12px;font-weight:700}
+.lb .lp.pos{color:#7dffb0} .lb .lp.neg{color:#ff9b9b} .lb .lp.flat{color:#ffd166}
+.lb .lr{display:block;font-family:var(--mono);font-size:10.5px;color:#ffffffcc}
+.lb .by{position:absolute;top:3px;right:3px;font-size:8.5px;font-weight:800;letter-spacing:.02em;padding:0 3px;border-radius:2px;background:#f7a600;color:#111;font-family:var(--mono)}
+.lname{text-align:center;margin-top:7px;font-size:11.5px;color:var(--muted);line-height:1.3}
+.lname b{display:block;color:var(--accent);font-family:var(--mono);font-size:12.5px}
+.lempty{color:var(--dim);font-size:11px;text-align:center;padding:10px 0}
+
+/* light theme */
+html[data-theme="light"]{
+  --bg:#f4f2ee; --panel:#ffffff; --panel2:#f6f4f0; --line:#e3ded6; --line2:#d3ccc1;
+  --text:#1c1c1f; --muted:#5f5f66; --dim:#8a8a91;
+  --accent:#a8631f; --accent-d:#fbefe2; --accent-b:#e2bd93; --hover:#fbf6ef;
+  --green:#138a4a; --green2:#d6f2e2; --red:#cc3b3b; --amber:#a86b00; --blue:#1f6fc4; --purple:#7c3aed;
+  --chip:#f1eee9; color-scheme:light;
+}
+html[data-theme="light"] th{background:#faf7f2;border-bottom-color:#e2bd93}
+html[data-theme="light"] th.sorted{color:#7a4510;background:var(--accent-d)}
+html[data-theme="light"] .stk3{box-shadow:6px 0 8px -6px #0002}
+html[data-theme="light"] .badge.live{color:#7a4510}
+html[data-theme="light"] .badge.warn,html[data-theme="light"] .pill.no{background:#fde8e8;border-color:#f0b4b4;color:#a12a2a}
+html[data-theme="light"] .pill.ok{background:#e3f6ea;border-color:#9fd8b4}
+html[data-theme="light"] .pill.wait{background:#fdf3dc;border-color:#ebcf8a}
+html[data-theme="light"] .callout{background:#fdf6ec;border-color:#ecd8bc}
+html[data-theme="light"] .callout.ok{background:#e9f7ef;border-color:#a9dcbd}
+html[data-theme="light"] .str.s5,html[data-theme="light"] .r-lead{background:#dcf5e6;color:#0f7a3f}
+html[data-theme="light"] .str.s4,html[data-theme="light"] .r-rest{background:#ebf7ef;color:#2f7a4f}
+html[data-theme="light"] .str.s3{background:#fdf3d6;color:#8a5d00}
+html[data-theme="light"] .str.s2,html[data-theme="light"] .r-weak{background:#fde9d6;color:#a5520c}
+html[data-theme="light"] .str.s1,html[data-theme="light"] .r-lag{background:#fde3e3;color:#b02a2a}
+html[data-theme="light"] .r-imp{background:#e0edfc;color:#1f5fa8} html[data-theme="light"] .r-bounce{background:#efe6fc;color:#6a3fb5}
+html[data-theme="light"] .r-neu{background:#efefef;color:#555}
+html[data-theme="light"] .chip.e{border-color:#e2bd93} html[data-theme="light"] .chip.s{color:#1f5fa8;border-color:#b8d0ee}
+html[data-theme="light"] .lb{border-bottom-color:#fff}
+.themebtn{display:inline-flex;align-items:center;gap:6px}
+
+/* toolbar + table */
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{border:1px solid var(--line2);background:var(--panel);color:var(--muted);padding:8px 14px;border-radius:3px;font:inherit;font-weight:700;cursor:pointer}
+.tab.on{color:var(--accent);border-color:var(--accent-b);background:var(--accent-d)}
+.btn{border:1px solid var(--line2);background:var(--panel2);color:var(--text);padding:8px 12px;border-radius:3px;font:inherit;font-size:13px;cursor:pointer}
+.btn:hover,.tab:hover{border-color:var(--accent-b)}
+.tablecard{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.tablecard.fs{position:fixed;inset:0;z-index:50;border-radius:0;margin:0;display:flex;flex-direction:column}
+.tablecard.fs .scroller{flex:1;max-height:none}
+.fsbar{display:none;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
+.tablecard.fs .fsbar{display:flex}
+.scroller{overflow:auto;max-height:78vh}
+table{border-collapse:separate;border-spacing:0;width:100%;min-width:1680px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+th{position:sticky;top:0;z-index:3;background:#151517;color:var(--accent);border-bottom:1px solid #3a2e20;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;user-select:none;white-space:nowrap}
+th small{display:block;text-transform:none;letter-spacing:0;font-weight:500;color:var(--dim);font-size:10.5px}
+th.sorted{color:#f3dcc3;background:var(--accent-d)}
+tbody tr:hover td{background:var(--hover)}
+td{background:var(--panel)}
+.stk{position:sticky;left:0;z-index:2} th.stk{z-index:4}
+.stk2{position:sticky;left:42px;z-index:2} th.stk2{z-index:4}
+.stk3{position:sticky;left:116px;z-index:2;box-shadow:6px 0 8px -6px #000c} th.stk3{z-index:4}
+td.rankc{color:var(--muted);width:42px;min-width:42px;font-weight:700}
+td.strc,th.strc{width:74px;min-width:74px}
+.str{display:inline-block;padding:2px 8px;border-radius:3px;font-weight:700;font-size:12px;background:var(--chip);white-space:nowrap}
+.str.s5{background:#0b2414;color:#5eea94}.str.s4{background:#0f1f14;color:#9be3b4}.str.s3{background:#262108;color:#ffd166}.str.s2{background:#2a1706;color:#ffb066}.str.s1{background:#2a0f0f;color:#ff8a8a}
+.idc{min-width:150px}
+.idc b{font-size:15px;letter-spacing:.04em;color:var(--accent);font-family:var(--mono)}
+.idc a{color:var(--text)} .idc a:hover b{color:var(--accent)}
+.idc small{display:block}
+.big{font-weight:700;font-size:14px}
+.brd{min-width:160px}
+.bars{display:grid;grid-template-columns:40px 1fr 38px;gap:3px 6px;align-items:center;margin-top:5px;font-size:10.5px;color:var(--muted);font-family:var(--mono)}
+.bars .tr{height:7px;background:var(--chip);border-radius:2px;overflow:hidden}
+.bars .tr i{display:block;height:100%;border-radius:2px}
+.bars b{font-weight:600;text-align:right;color:var(--text)}
+.b-hi{background:var(--green)} .b-mid{background:var(--amber)} .b-lo{background:var(--red)}
+.amb{color:var(--amber)}
+.stocks{min-width:220px;max-width:280px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{font-size:10.5px;padding:1px 6px;border-radius:2px;font-family:var(--mono);background:var(--chip);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.e{color:var(--accent);border-color:#3a2e20}.chip.s{color:#9cc9ff;border-color:#1f3550}
+.stocks .tag:first-child{margin-top:0}
+.stk-list{margin-top:7px;padding-top:6px;border-top:1px solid var(--line,rgba(255,255,255,.08))}
+.tag{font-size:9.5px;letter-spacing:.06em;color:var(--dim);font-weight:700;margin-top:5px;display:block}
+.cat{min-width:230px;max-width:300px;font-size:12.5px}
+.cat .ok{color:var(--green);font-weight:600}
+.earn{margin-top:5px;font-size:12px}
+.earn.soon{color:var(--amber);font-weight:700}
+.rot-b{display:inline-block;padding:3px 8px;border-radius:3px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--chip)}
+.r-lead{background:#0b2414;color:#5eea94}.r-rest{background:#0f1f14;color:#9be3b4}.r-imp{background:#0c1d33;color:#8cc4ff}
+.r-bounce{background:#1e1430;color:#d0b0ff}.r-weak{background:#2a1706;color:#ffb066}.r-lag{background:#2a0f0f;color:#ff8a8a}.r-neu{background:#1a1a1a;color:#b5b5b5}
+.spark{display:flex;align-items:flex-end;gap:2px;height:22px;margin-top:4px}
+.spark span{width:5px;border-radius:0;background:#1f8f4c;opacity:.9}
+.spark span.n{background:#a33232}
+.chartc{min-width:200px;width:200px}
+.svgbox{display:block;width:176px;height:46px;margin-top:2px}
+.cfoot{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-top:4px;width:176px}
+.cfoot small{font-size:11px;white-space:nowrap}
+td.pc,th.pc{min-width:92px}
+td.pc .big{font-size:15px}
+.rvmax{color:var(--purple)!important;font-weight:800}
+td small{display:block;margin-top:1px}
+td .big{display:block}
+.loading{padding:40px;text-align:center;color:var(--muted)}
+footer{margin-top:16px;color:var(--muted);font-size:12px;line-height:1.6}
+footer p{margin:4px 0}
+footer details{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 12px}
+footer summary{cursor:pointer;color:var(--accent);font-weight:700}
+footer ul{margin:6px 0 0 18px;padding:0}
+.err{color:var(--red)}
+@media (max-width:900px){
+  .cards{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:24px}
+  .status{align-items:flex-start}.meta{text-align:left}
+  .modes .note{margin-left:0}
+  .chartbox{height:280px}
+}
+@media (max-width:520px){
+  .wrap{padding:14px 10px 30px}
+  .card .val{font-size:16px}
+  .stk,.stk2{position:static}
+  .stk3{left:0}
+  .idc{min-width:118px}
+}
+/* cross-asset extras */
+.ctx{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:4px;font-size:12px}
+.ctx span{white-space:nowrap;color:var(--muted)} .ctx b{font-family:var(--mono);font-weight:700}
+.clsi{display:inline-block;width:18px;text-align:center;margin-right:2px}
+.gname{font-weight:700;color:var(--text)} .gname small{font-weight:500}
+tr.grow{cursor:pointer} tr.grow.sel td{background:var(--accent-d)}
+.agree{font-weight:700;font-size:12px;white-space:nowrap} .agree.y{color:var(--green)} .agree.n{color:var(--amber)}
+.dots{display:inline-flex;gap:3px;vertical-align:middle;margin-right:6px}
+.dots i{width:9px;height:9px;border-radius:50%;background:var(--line2);display:inline-block}
+.dots i.on{background:var(--green)} .dots i.off{background:var(--red)}
+.tr-b{display:inline-block;padding:2px 7px;border-radius:3px;font-size:11.5px;font-weight:700;background:var(--chip);white-space:nowrap}
+.tr-up{background:#0b2414;color:#5eea94}.tr-dn{background:#2a0f0f;color:#ff8a8a}.tr-rec{background:#0c1d33;color:#8cc4ff}.tr-cor{background:#2a1706;color:#ffb066}.tr-flat{background:#1a1a1a;color:#b5b5b5}
+html[data-theme="light"] .tr-up{background:#dcf5e6;color:#0f7a3f} html[data-theme="light"] .tr-dn{background:#fde3e3;color:#b02a2a}
+html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-theme="light"] .tr-cor{background:#fde9d6;color:#a5520c} html[data-theme="light"] .tr-flat{background:#efefef;color:#555}
+.perp{display:inline-block;font-size:10.5px;font-weight:800;padding:1px 5px;border-radius:2px;background:#f7a600;color:#111;font-family:var(--mono);margin:0 3px 3px 0;white-space:nowrap}
+.perp.u{background:transparent;color:#f7a600;border:1px dashed #f7a600}
+.sbar{height:6px;background:var(--chip);border-radius:2px;position:relative;margin-top:5px;width:110px;overflow:hidden}
+.sbar i{position:absolute;top:0;bottom:0;border-radius:2px}
+.sbar:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line2)}
+.search{background:var(--panel);border:1px solid var(--line2);color:var(--text);padding:8px 10px;border-radius:3px;font:inherit;font-size:13px;min-width:180px}
+.rotcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:10px}
+.rotcol h3{margin:0 0 6px;font-size:12px;color:var(--accent);text-transform:uppercase;letter-spacing:.05em}
+.rotcol .rotlist{grid-template-columns:1fr;margin-top:6px;gap:5px}
+.rotcol .callout{margin-top:0;font-size:13px}
+.chartsel{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pre-tag{font-size:9.5px;font-weight:800;color:var(--amber);letter-spacing:.05em;margin-left:4px}
+.gtable table{min-width:1240px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">Cross-Asset Rotation Tracker</div>
+      <h1>Commodity · Crypto · World ETF</h1>
+      <p class="lede">Hàng hoá · Crypto · Thị trường thế giới — Performance · RS vs SPY · Trend MA · Net flow · Perp Bybit</p>
+    </div>
+    <div class="status">
+      <div class="seg" id="themeSeg"><button data-theme="dark">🌙 Tối</button><button data-theme="light">☀️ Sáng</button></div>
+      <div class="chartsel">
+        <a class="btn" href="index.html" title="Dashboard xoay vòng ngành Mỹ">🏭 Sector Rotation</a>
+        <a class="btn" href="intraday.html" title="Bản đồ performance ngành theo phút">📈 Intraday</a>
+        <button class="btn live-btn" id="liveBtn" title="Lấy ngay bản dữ liệu mới nhất">⟳ Cập nhật live</button>
+      </div>
+      <span id="badge" class="badge"><span class="dot"></span><span>Đang kết nối dữ liệu…</span></span>
+      <div id="meta" class="meta"></div>
+    </div>
+  </header>
+
+  <div class="modes">
+    <div class="seg" id="modes">
+      <button data-mode="auto">Tự động</button>
+      <button data-mode="pre">Pre-market</button>
+      <button data-mode="regular">Phiên chính</button>
+    </div>
+    <span class="note">ETF niêm yết Mỹ · giờ New York · Pre-market 04:00–09:30</span>
+  </div>
+
+  <section class="cards" id="cards"><div class="card"><div class="lbl">Đang tải…</div><div class="val">—</div></div></section>
+
+  <div class="toolbar">
+    <div class="tabs" id="tabs"></div>
+    <input class="search" id="search" placeholder="Lọc mã / tên / nhóm…" />
+  </div>
+
+  <section class="panel">
+    <div class="ph">
+      <div><h2>Sức mạnh theo nhóm</h2><div class="sub">Trung bình các ETF trong nhóm (mỗi nhóm ≥ 2 ETF để đối chiếu) · bấm 1 dòng để xem chart nhóm đó</div></div>
+      <span class="pill acc" id="groupPill">—</span>
+    </div>
+    <div class="scroller gtable" style="margin-top:10px;max-height:none"><table id="gtable"></table></div>
+  </section>
+
+  <section class="panel">
+    <div class="ph">
+      <div><h2>Rotation trong từng lớp tài sản</h2><div class="sub">ETF yếu nhất ≤ −1% · mạnh nhất ≥ +0,5% · chênh ≥ 2 điểm %</div></div>
+    </div>
+    <div class="rotcols" id="rotcols"></div>
+  </section>
+
+  <section class="panel" id="chartPanel">
+    <div class="ph">
+      <div><h2 id="chartTitle">Performance tích luỹ</h2><div class="sub" id="chartSub">—</div></div>
+      <div class="segs">
+        <button class="btn" id="chartReset" style="display:none">✕ Bỏ chọn nhóm</button>
+        <div class="seg" id="winSeg"><button data-win="15">15 phiên</button><button data-win="100">100 phiên</button></div>
+        <div class="seg" id="metSeg"><button data-met="perf">Perf %</button><button data-met="rs">RS vs SPY</button></div>
+      </div>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+  </section>
+
+  <div class="tablecard" id="tablecard">
+    <div class="fsbar"><b>Bảng ETF</b><button class="btn" id="fsClose">✕ Đóng</button></div>
+    <div class="ph" style="padding:12px 14px 0">
+      <div><h2>Bảng tracking ETF</h2><div class="sub" id="tableSub">—</div></div>
+      <button class="btn fsbtn" id="fsBtn" title="Toàn màn hình">⛶</button>
+    </div>
+    <div class="scroller" style="margin-top:10px"><table id="table"></table></div>
+  </div>
+
+  <footer>
+    <p id="foot">—</p>
+    <details>
+      <summary>Cách tính</summary>
+      <ul>
+        <li><b>RS vs SPY</b> = performance ETF − performance SPY cùng khung (D, 3D, 1W = 5 phiên, 1M = 21 phiên, 3M = 63 phiên, YTD).</li>
+        <li><b>Score</b> = 0,15 × RS D + 0,35 × RS 1W + 0,50 × RS 1M (giống dashboard ngành). <b>Sức mạnh /5</b> theo thứ hạng score trong lớp tài sản (tab Tất cả: xếp hạng toàn bộ).</li>
+        <li><b>Rotation</b>: Leading mạnh / bền · Improving ngắn hạn · Hồi kỹ thuật · Trung tính · Weakening · Lagging — theo dấu RS D, 1W, 1M.</li>
+        <li><b>Trend MA</b>: chấm MA20 · MA50 · MA200 (xanh = giá trên MA). Uptrend: giá &gt; MA50 &gt; MA200 · Downtrend: giá &lt; MA50 &lt; MA200 · Hồi phục: trên MA50 nhưng MA50 &lt; MA200 · Điều chỉnh: dưới MA50 nhưng trên MA200.</li>
+        <li><b>Đồng thuận</b> của nhóm: mọi ETF cùng dấu RS 1W → tín hiệu đáng tin; lệch dấu → cần kiểm tra lại (thường do ETF hợp đồng tương lai bị roll / contango, hoặc ETF hedge tiền tệ như DXJ).</li>
+        <li><b>RVOL</b> = volume ÷ trung bình 20 phiên trước. <b>Net flow 10 phiên</b>: ETFIQ (USD).</li>
+        <li><b>Mã Bybit</b>: perp của tài sản gốc (BTCUSDT.P, XAUTUSDT.P, XAGUSDT.P…) và perp của chính ETF nếu Bybit có (IBITUSDT.P, EWYUSDT.P…, gắn nhãn BYBIT cạnh mã). Trên TradingView gõ <code>BYBIT:&lt;mã&gt;</code>. Danh sách được kiểm lại với Bybit mỗi lần build và khi mở trang.</li>
+        <li>ETF hàng hoá dùng hợp đồng tương lai (USO, UNG, DBC, CORN…) lệch khỏi giá spot theo thời gian vì roll — so cặp trong nhóm để đối chiếu.</li>
+      </ul>
+    </details>
+  </footer>
+</div>
+
+<script src="livesrc.js"></script>
+<script>
+(() => {
+"use strict";
+const DATA_URL = "data/cross_asset.json";
+// live copy on the `live-data` branch, read through livesrc.js (raw pinned to the branch head SHA)
+const EMBED = document.getElementById("xa-embed");
+
+const COLORS_D = ["#e6b07a", "#6aaee8", "#5fcf8f", "#b99ae6", "#e88aa3", "#d9d9d9", "#ffd166", "#4fd1c5", "#f08a5d", "#9aa5ff"];
+const COLORS_L = ["#c0661a", "#1f6fc4", "#178a4a", "#7c4fc9", "#c2416b", "#55555c", "#a86b00", "#0f8b8d", "#c4511f", "#4f5bd5"];
+const isLight = () => document.documentElement.dataset.theme === "light";
+const TH = () => isLight()
+  ? { grid: "#ebe6de", zero: "#d8b98f", tick: "#6b6b72", tipBg: "#ffffff", tipBd: "#e2bd93", tipTitle: "#a8631f", tipBody: "#1c1c1f", bench: "#55555c" }
+  : { grid: "#1e1e22", zero: "#4a3a28", tick: "#9b9b9b", tipBg: "#111113", tipBd: "#5c4630", tipTitle: "#e6b07a", tipBody: "#ececec", bench: "#bdbdc2" };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+const S = { data: null, mode: store.get("xa.mode", "auto"), tab: store.get("xa.tab", "all"), q: "",
+            sortKey: null, sortDir: -1, gSortKey: "score", gSortDir: -1, win: +store.get("xa.win", "15") || 15,
+            met: store.get("xa.met", "perf"), focus: null, chart: null, bybit: null, loadedAt: null, error: null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const nf = (d) => new Intl.NumberFormat("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const NF = [nf(0), nf(1), nf(2)];
+const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
+const isNum = (v) => typeof v === "number" && isFinite(v);
+const fp = (v, d = 2) => (isNum(v) ? sign(v) + NF[d].format(Math.abs(v)) + "%" : "N/A");
+const fn = (v, d = 2) => (isNum(v) ? sign(v) + NF[d].format(Math.abs(v)) : "N/A");
+const fx = (v) => (isNum(v) ? NF[2].format(v) + "×" : "N/A");
+const fpx = (v) => (isNum(v) ? NF[v >= 100 ? 2 : v >= 10 ? 2 : 2].format(v) : "N/A");
+const cls = (v) => (!isNum(v) ? "flat" : v > 0 ? "pos" : v < 0 ? "neg" : "flat");
+function fusd(v) {
+  if (!isNum(v)) return "N/A";
+  const a = Math.abs(v); let s;
+  if (a >= 1e9) s = "$" + NF[1].format(a / 1e9) + "B";
+  else if (a >= 1e8) s = "$" + NF[0].format(a / 1e6) + "M";
+  else if (a >= 1e6) s = "$" + NF[1].format(a / 1e6) + "M";
+  else s = "$" + NF[0].format(a / 1e3) + "K";
+  return sign(v) + s;
+}
+const dmy = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+function localStamp(d) {
+  const off = -d.getTimezoneOffset() / 60;
+  const t = d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${t} UTC${off >= 0 ? "+" : "−"}${Math.abs(off)}`;
+}
+
+// ---------- state helpers
+function preView() {
+  const d = S.data; if (!d) return false;
+  const has = !!(d.preMarket && d.preMarket.active);
+  if (S.mode === "regular") return false;
+  if (S.mode === "pre") return has;
+  return d.session === "premarket" && has;
+}
+function dayVal(x) {
+  if (preView() && x.pre && isNum(x.pre.perf)) return { perf: x.pre.perf, rs: x.pre.rs, pre: true, st: x.pre.status };
+  return { perf: x.perfD, rs: x.rsD, pre: false };
+}
+const classOf = (k) => (S.data.classes || []).find((c) => c.key === k) || { label: k, icon: "" };
+const inTab = (x) => S.tab === "all" || x.cls === S.tab;
+const groupsAll = () => (S.data.classes || []).flatMap((c) => c.groups);
+const groupOf = (x) => groupsAll().find((g) => g.cls === x.cls && g.name === x.group);
+function matchQ(x) {
+  if (!S.q) return true;
+  const q = S.q.toLowerCase();
+  return [x.ticker, x.name, x.group].some((s) => String(s || "").toLowerCase().includes(q));
+}
+const rotCls = (r) => ({ "Leading mạnh": "r-lead", "Leading bền / nghỉ": "r-rest", "Improving ngắn hạn": "r-imp", "Hồi kỹ thuật": "r-bounce",
+  "Trung tính": "r-neu", "Weakening": "r-weak", "Lagging": "r-lag" }[r] || "r-neu");
+const trCls = (t) => ({ "Uptrend": "tr-up", "Downtrend": "tr-dn", "Hồi phục": "tr-rec", "Điều chỉnh": "tr-cor", "Trên MA50": "tr-up", "Dưới MA50": "tr-dn" }[t] || "tr-flat");
+const strHtml = (s) => (isNum(s) ? `<span class="str s${s}">${s}/5</span>` : `<span class="str">N/A</span>`);
+const tvLink = (t) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(t)}`;
+function perpChips(list) {
+  return (list || []).map((p) => { const sym = p.replace(/\.P$/, ""); return `<a class="perp" target="_blank" rel="noopener" href="https://www.bybit.com/trade/usdt/${esc(sym)}" title="Bybit perpetual · TradingView: BYBIT:${esc(sym)}.P">${esc(sym)}.P</a>`; }).join("");
+}
+function groupPerps(g) {
+  const list = (g && g.perps) || [];
+  return { list: S.bybit ? list.filter((p) => S.bybit.has(p)) : list, ok: true };
+}
+function etfPerp(x) {
+  const sym = x.ticker + "USDT", coin = groupsAll().some((g) => (g.perps || []).includes(sym));
+  if (S.bybit && !coin) return S.bybit.has(sym) ? sym : null;
+  return x.bybitEtfPerp ? x.bybitEtfPerp.replace(/\.P$/, "") : null;
+}
+
+// ---------- header, cards
+function renderHeader() {
+  const d = S.data, b = $("badge"), pv = preView();
+  const st = d.session === "premarket" ? ["live", "PRE-MARKET"] : d.session === "regular" ? ["live", "PHIÊN CHÍNH · LIVE"] : ["done", "ĐÃ ĐÓNG CỬA"];
+  b.className = "badge " + (S.error ? "warn" : st[0]);
+  b.innerHTML = `<span class="dot"></span><span>${S.error ? "Lỗi tải: " + esc(S.error) : st[1] + (pv ? " · xem giá pre" : "")}</span>`;
+  const up = new Date(d.updatedAt);
+  $("meta").innerHTML = `Dữ liệu phiên ${dmy(d.asOf)} · build ${localStamp(up)}${S.loadedAt ? " · tải " + localStamp(S.loadedAt) : ""}`;
+  document.querySelectorAll("#modes button").forEach((x) => x.classList.toggle("on", x.dataset.mode === S.mode));
+}
+function renderCards() {
+  const d = S.data;
+  const items = d.items.filter(inTab).filter((x) => isNum(x.score)).sort((a, b) => b.score - a.score);
+  const gs = groupsAll().filter((g) => (S.tab === "all" || g.cls === S.tab) && isNum(g.score)).sort((a, b) => b.score - a.score);
+  const card = (lbl, val, vcls, sub) => `<div class="card"><div class="lbl">${lbl}</div><div class="val ${vcls || ""}">${val}</div><small>${sub}</small></div>`;
+  const top = items[0], bot = items[items.length - 1], g0 = gs[0];
+  const dv = (x) => { const v = dayVal(x); return `${v.pre ? "Pre " : "D "}${fp(v.perf)} · RS 1M ${fn(x.rsM)}`; };
+  const ctx = (d.context || []).map((c) => `<span>${esc(c.ticker)} <b class="${cls(c.perfD)}">${fp(c.perfD)}</b> <small>1M ${fp(c.perfM, 1)}</small></span>`).join("");
+  $("cards").innerHTML = [
+    top ? card("Dẫn dắt", `${esc(top.ticker)} <small>${esc(top.group)}</small>`, "g", `Score ${fn(top.score)} · ${esc(top.rotation)}<br>${dv(top)}`) : card("Dẫn dắt", "—", "", ""),
+    bot ? card("Yếu nhất", `${esc(bot.ticker)} <small>${esc(bot.group)}</small>`, "r", `Score ${fn(bot.score)} · ${esc(bot.rotation)}<br>${dv(bot)}`) : card("Yếu nhất", "—", "", ""),
+    g0 ? card("Nhóm mạnh nhất", `${classOf(g0.cls).icon} ${esc(g0.name)}`, "", `Score ${fn(g0.score)} · ${esc(g0.rotation)} · ${g0.agree ? "🟢 đồng thuận" : g0.agree === false ? "🟡 lệch" : ""}<br>Tốt nhất: ${esc(g0.best || "—")}`) : card("Nhóm mạnh nhất", "—", "", ""),
+    card("Benchmark & bối cảnh", `SPY ${fp((d.context.find((c) => c.ticker === "SPY") || {}).perfD)}`, "", `<div class="ctx">${ctx}</div>`),
+  ].join("");
+}
+
+// ---------- tabs
+function renderTabs() {
+  const tabs = [{ key: "all", label: "Tất cả", icon: "◎" }].concat(S.data.classes.map((c) => ({ key: c.key, label: c.label, icon: c.icon })));
+  $("tabs").innerHTML = tabs.map((t) => {
+    const n = t.key === "all" ? S.data.items.length : S.data.items.filter((x) => x.cls === t.key).length;
+    return `<button class="tab${S.tab === t.key ? " on" : ""}" data-tab="${t.key}">${t.icon} ${esc(t.label)} <small>${n}</small></button>`;
+  }).join("");
+}
+
+// ---------- group table
+function sbar(v, max) {
+  if (!isNum(v)) return "";
+  const w = Math.min(50, Math.abs(v) / (max || 1) * 50);
+  return `<div class="sbar"><i style="${v >= 0 ? `left:50%;width:${w}%;background:var(--green)` : `right:50%;width:${w}%;background:var(--red)`}"></i></div>`;
+}
+const GCOLS = [
+  { k: "rank", l: "#", v: (g) => g.rank, asc: true },
+  { k: "name", l: "Nhóm", s: "ETF trong nhóm", v: (g) => g.name, txt: true },
+  { k: "strength", l: "Sức mạnh", s: "/5 toàn bộ", v: (g) => g.strength },
+  { k: "score", l: "Score", s: "TB RS đa khung", v: (g) => g.score },
+  { k: "perfD", l: "Perf D", v: (g) => g.perfD },
+  { k: "perfW", l: "1W", v: (g) => g.perfW },
+  { k: "perfM", l: "1M", v: (g) => g.perfM },
+  { k: "perf3M", l: "3M", v: (g) => g.perf3M },
+  { k: "rsW", l: "RS 1W", v: (g) => g.rsW },
+  { k: "rsM", l: "RS 1M", v: (g) => g.rsM },
+  { k: "rs3M", l: "RS 3M", v: (g) => g.rs3M },
+  { k: "rotation", l: "Rotation", v: (g) => g.rotation, txt: true },
+  { k: "agree", l: "Đối chiếu", s: "cùng dấu RS 1W", v: (g) => (g.agree ? 1 : 0) },
+  { k: "trend", l: "Trend", s: "số ETF > MA50 · MA200", v: (g) => g.above50 + g.above200 / 10 },
+  { k: "flow10", l: "Net flow", s: "10 phiên", v: (g) => g.flow10 },
+  { k: "perps", l: "Mã Bybit", s: "perp", v: (g) => (g.perps || []).length },
+];
+function renderGroups() {
+  const gs = groupsAll().filter((g) => S.tab === "all" || g.cls === S.tab);
+  const col = GCOLS.find((c) => c.k === S.gSortKey) || GCOLS[3];
+  const dir = S.gSortDir;
+  gs.sort((a, b) => {
+    const va = col.v(a), vb = col.v(b);
+    if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
+    return (col.txt ? String(va).localeCompare(String(vb), "vi") : va - vb) * dir;
+  });
+  const maxS = Math.max(1, ...gs.map((g) => Math.abs(g.score || 0)));
+  const head = `<thead><tr>${GCOLS.map((c) => `<th data-gk="${c.k}" class="${c.k === S.gSortKey ? "sorted" : ""}">${c.l}${c.s ? `<small>${c.s}</small>` : ""}</th>`).join("")}</tr></thead>`;
+  const rows = gs.map((g) => {
+    const p = groupPerps(g);
+    const tk = g.tickers.map((t) => `<span class="chip${t === g.best ? " e" : ""}">${esc(t)}</span>`).join("");
+    return `<tr class="grow${S.focus && S.focus.name === g.name && S.focus.cls === g.cls ? " sel" : ""}" data-g="${esc(g.cls)}|${esc(g.name)}">
+      <td class="rankc">${g.rank ?? "—"}</td>
+      <td style="min-width:190px" title="${esc(g.theme)}"><span class="gname"><span class="clsi">${classOf(g.cls).icon}</span>${esc(g.name)}</span><div class="chips">${tk}</div></td>
+      <td>${strHtml(g.strength)}</td>
+      <td><span class="big num ${cls(g.score)}">${fn(g.score)}</span>${sbar(g.score, maxS)}</td>
+      <td class="num ${cls(g.perfD)}">${fp(g.perfD)}</td><td class="num ${cls(g.perfW)}">${fp(g.perfW)}</td>
+      <td class="num ${cls(g.perfM)}">${fp(g.perfM)}</td><td class="num ${cls(g.perf3M)}">${fp(g.perf3M)}</td>
+      <td class="num ${cls(g.rsW)}">${fn(g.rsW)}</td><td class="num ${cls(g.rsM)}">${fn(g.rsM)}</td><td class="num ${cls(g.rs3M)}">${fn(g.rs3M)}</td>
+      <td><span class="rot-b ${rotCls(g.rotation)}">${esc(g.rotation)}</span></td>
+      <td><span class="agree ${g.agree ? "y" : "n"}">${g.agree == null ? "—" : g.agree ? "🟢 Đồng thuận" : "🟡 Lệch"}</span></td>
+      <td class="num">${g.above50}/${g.count} · ${g.above200}/${g.count}</td>
+      <td class="num ${cls(g.flow10)}">${fusd(g.flow10)}</td>
+      <td>${perpChips(p.list) || '<small>—</small>'}</td></tr>`;
+  }).join("");
+  $("gtable").innerHTML = head + `<tbody>${rows}</tbody>`;
+  const lead = gs.filter((g) => /Leading/.test(g.rotation)).length;
+  $("groupPill").textContent = `${lead}/${gs.length} nhóm Leading`;
+}
+
+// ---------- rotation panel
+function renderRot() {
+  const d = S.data, pv = preView();
+  const cl = d.classes.filter((c) => S.tab === "all" || c.key === S.tab);
+  $("rotcols").innerHTML = cl.map((c) => {
+    const today = pv ? (d.preMarket.rotations || {})[c.key] : (c.rotations || []).find((r) => r.date === d.asOf);
+    const call = today
+      ? `<div class="callout${today.confirmed ? " ok" : ""}">${today.confirmed ? "🟢 Rotation xác nhận" : "⚪ Chưa đủ ngưỡng"}${pv ? " (pre)" : ""}: <b>${esc(today.from)}</b> <span class="neg">${fp(today.fromPerf)}</span> → <b>${esc(today.to)}</b> <span class="pos">${fp(today.toPerf)}</span> · chênh ${fn(today.spread)} điểm</div>`
+      : `<div class="callout">⚪ Chưa có dữ liệu ${pv ? "pre-market" : "phiên"}</div>`;
+    const hist = (c.rotations || []).slice(0, 10).map((r) => `<div class="rot"><span class="d">${r.date.slice(8, 10)}/${r.date.slice(5, 7)}</span><span><b>${esc(r.from)}</b> <small class="neg">${fp(r.fromPerf, 1)}</small> → <b>${esc(r.to)}</b> <small class="pos">${fp(r.toPerf, 1)}</small></span><span class="pill ${r.confirmed ? "ok" : ""}">${r.confirmed ? "✓" : "–"}</span></div>`).join("");
+    return `<div class="rotcol"><h3>${c.icon} ${esc(c.label)}</h3>${call}<div class="rotlist">${hist}</div></div>`;
+  }).join("");
+}
+
+// ---------- chart
+function chartSeries() {
+  const d = S.data;
+  let list;
+  if (S.focus) list = d.items.filter((x) => x.cls === S.focus.cls && x.group === S.focus.name);
+  else if (S.tab === "all") {
+    const best = groupsAll().filter((g) => isNum(g.score)).sort((a, b) => b.score - a.score);
+    const pick = best.slice(0, 5).concat(best.slice(-3));
+    list = pick.map((g) => d.items.find((x) => x.ticker === g.best)).filter(Boolean);
+  } else {
+    const gs = groupsAll().filter((g) => g.cls === S.tab);
+    list = gs.map((g) => d.items.find((x) => x.ticker === g.best)).filter(Boolean);
+  }
+  return list;
+}
+function benchWin() {
+  const L = S.data.benchLong || [];
+  if (S.win === 100) return L;
+  const s = L.slice(-15), b = s[0];
+  return s.map((v) => (isNum(v) && isNum(b) ? ((1 + v / 100) / (1 + b / 100) - 1) * 100 : null));
+}
+function seriesWin(x) {
+  if (S.win === 100) return x.perfLong || [];
+  if (x.perfLong && x.perfLong.length >= 15) {
+    const s = x.perfLong.slice(-15), b = s[0];
+    return s.map((v) => (isNum(v) && isNum(b) ? ((1 + v / 100) / (1 + b / 100) - 1) * 100 : null));
+  }
+  return x.perf15 || [];
+}
+function renderChart() {
+  const d = S.data, th = TH(), colors = isLight() ? COLORS_L : COLORS_D;
+  const list = chartSeries(), bench = benchWin();
+  const labels = S.win === 100 ? d.datesLong : (d.datesLong || []).slice(-15);
+  const rs = S.met === "rs";
+  const ds = list.map((x, i) => {
+    const s = seriesWin(x);
+    const data = rs ? s.map((v, j) => (isNum(v) && isNum(bench[j]) ? v - bench[j] : null)) : s;
+    return { label: x.ticker, data, borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], borderWidth: 2, pointRadius: S.win === 15 ? 2 : 0, tension: .25, spanGaps: true };
+  });
+  if (!rs) ds.push({ label: "SPY", data: bench, borderColor: th.bench, borderDash: [5, 4], borderWidth: 1.6, pointRadius: 0, tension: .25 });
+  const hasData = labels && labels.length && ds.some((x) => x.data && x.data.some(isNum));
+  $("chartPanel").style.display = hasData ? "" : "none";
+  if (!hasData) return;
+  $("chartTitle").textContent = S.focus ? `Nhóm ${S.focus.name}` : S.tab === "all" ? "Top 5 & bét 3 nhóm (ETF tốt nhất mỗi nhóm)" : `${classOf(S.tab).label} — ETF tốt nhất mỗi nhóm`;
+  $("chartSub").textContent = `${rs ? "RS vs SPY tích luỹ (điểm %)" : "Performance tích luỹ %"} · ${S.win} phiên${hasData ? "" : " · chưa có lịch sử giá trong bản dữ liệu này"}`;
+  $("chartReset").style.display = S.focus ? "" : "none";
+  document.querySelectorAll("#winSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.win === S.win));
+  document.querySelectorAll("#metSeg button").forEach((b) => b.classList.toggle("on", b.dataset.met === S.met));
+  $("legend").innerHTML = list.map((x, i) => {
+    const s = seriesWin(x), last = s.length ? s[s.length - 1] : null, bl = bench.length ? bench[bench.length - 1] : null;
+    const v = rs ? (isNum(last) && isNum(bl) ? last - bl : null) : last;
+    return `<span class="lg"><i style="background:${colors[i % colors.length]}"></i><b>${esc(x.ticker)}</b><small>${esc(x.group)}</small><span class="${cls(v)}">${rs ? fn(v) : fp(v)}</span></span>`;
+  }).join("") + (rs ? "" : `<span class="lg idx"><i style="background:${th.bench}"></i><b>SPY</b><span class="${cls(bench[bench.length - 1])}">${fp(bench[bench.length - 1])}</span></span>`);
+  if (typeof Chart === "undefined") return;
+  if (S.chart) S.chart.destroy();
+  S.chart = new Chart($("chart"), {
+    type: "line", data: { labels, datasets: ds },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: th.tipBg, borderColor: th.tipBd, borderWidth: 1, titleColor: th.tipTitle, bodyColor: th.tipBody,
+        callbacks: { label: (c) => ` ${c.dataset.label}: ${rs ? fn(c.parsed.y) : fp(c.parsed.y)}` } } },
+      scales: {
+        x: { grid: { color: th.grid }, ticks: { color: th.tick, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } },
+        y: { grid: { color: (c) => (c.tick.value === 0 ? th.zero : th.grid) }, ticks: { color: th.tick, callback: (v) => (rs ? fn(v, 0) : fp(v, 0)) } },
+      },
+    },
+  });
+}
+
+// ---------- ETF table
+function spark(arr) {
+  const v = (arr || []).filter(isNum); if (!v.length) return "";
+  const m = Math.max(...v.map(Math.abs)) || 1;
+  return `<div class="spark">${(arr || []).map((x) => (isNum(x) ? `<span class="${x < 0 ? "n" : ""}" style="height:${Math.max(2, Math.abs(x) / m * 22)}px" title="${fn(x)}"></span>` : "<span style='height:1px'></span>")).join("")}</div>`;
+}
+const dot = (b) => `<i class="${b === true ? "on" : b === false ? "off" : ""}"></i>`;
+const COLS = [
+  { k: "rank", l: "#", v: (x) => (S.tab === "all" ? x.rankAll : x.rank), asc: true, cell: (x) => `<td class="rankc stk">${(S.tab === "all" ? x.rankAll : x.rank) ?? "—"}</td>`, th: "stk" },
+  { k: "ticker", l: "ETF", s: "Mã · tên", v: (x) => x.ticker, txt: true, th: "stk2",
+    cell: (x) => { const e = etfPerp(x); return `<td class="idc stk2"><a href="${tvLink(x.ticker)}" target="_blank" rel="noopener"><b>${esc(x.ticker)}</b></a>${e ? ` <span class="ldr-tag" title="Có perp trên Bybit">BYBIT</span>` : ""}<small>${esc(x.name)}</small>${e ? `<small class="num" style="color:#f7a600">${esc(e)}.P</small>` : ""}</td>`; } },
+  { k: "group", l: "Nhóm", v: (x) => x.group, txt: true, cell: (x) => `<td class="grpc"><span class="grp">${classOf(x.cls).icon} ${esc(x.group)}</span></td>` },
+  { k: "strength", l: "Sức mạnh", s: "/5", v: (x) => (S.tab === "all" ? x.strengthAll : x.strength), cell: (x) => `<td class="strc">${strHtml(S.tab === "all" ? x.strengthAll : x.strength)}</td>` },
+  { k: "price", l: "Giá", v: (x) => x.price, cell: (x) => { const v = dayVal(x); return `<td class="num pc"><span class="big">${fpx(v.pre ? x.pre.price : x.price)}</span>${v.pre ? `<small>pre · ${esc(x.pre.status)}</small>` : ""}</td>`; } },
+  { k: "perfD", l: "Perf D", s: "hoặc pre", v: (x) => dayVal(x).perf, cell: (x) => { const v = dayVal(x); return `<td class="num pc"><span class="big ${cls(v.perf)}">${fp(v.perf)}</span>${v.pre ? '<span class="pre-tag">PRE</span>' : ""}${isNum(x.perf3D) ? `<small>3D ${fp(x.perf3D, 1)}</small>` : ""}</td>`; } },
+  { k: "perfW", l: "1W", v: (x) => x.perfW, cell: (x) => `<td class="num ${cls(x.perfW)}">${fp(x.perfW)}</td>` },
+  { k: "perfM", l: "1M", v: (x) => x.perfM, cell: (x) => `<td class="num ${cls(x.perfM)}">${fp(x.perfM)}</td>` },
+  { k: "perf3M", l: "3M", v: (x) => x.perf3M, cell: (x) => `<td class="num ${cls(x.perf3M)}">${fp(x.perf3M)}</td>` },
+  { k: "perfYTD", l: "YTD", v: (x) => x.perfYTD, cell: (x) => `<td class="num ${cls(x.perfYTD)}">${fp(x.perfYTD, 1)}</td>` },
+  { k: "rsD", l: "RS D", s: "vs SPY", v: (x) => dayVal(x).rs, cell: (x) => { const v = dayVal(x); return `<td class="num ${cls(v.rs)}">${fn(v.rs)}</td>`; } },
+  { k: "rsW", l: "RS 1W", v: (x) => x.rsW, cell: (x) => `<td class="num ${cls(x.rsW)}">${fn(x.rsW)}</td>` },
+  { k: "rsM", l: "RS 1M", v: (x) => x.rsM, cell: (x) => `<td class="num ${cls(x.rsM)}">${fn(x.rsM)}</td>` },
+  { k: "rs3M", l: "RS 3M", v: (x) => x.rs3M, cell: (x) => `<td class="num ${cls(x.rs3M)}">${fn(x.rs3M)}</td>` },
+  { k: "score", l: "Score", s: "0,15·D+0,35·W+0,5·M", v: (x) => x.score, cell: (x) => `<td class="num"><span class="big ${cls(x.score)}">${fn(x.score)}</span></td>` },
+  { k: "rotation", l: "Rotation", v: (x) => x.rotation, txt: true, cell: (x) => `<td><span class="rot-b ${rotCls(x.rotation)}">${esc(x.rotation)}</span></td>` },
+  { k: "rs10", l: "RS 10 phiên", s: "xu hướng 3 phiên", v: (x) => (x.rs10 || []).slice(-1)[0],
+    cell: (x) => { const r = x.rs10 || [], last = r[r.length - 1]; return `<td style="min-width:110px"><span class="num ${cls(last)}">${fn(last)}</span> <small style="display:inline" class="${x.rsTrend === "up" ? "pos" : "neg"}">${x.rsTrend === "up" ? "▲" : "▼"}</small>${spark(r)}</td>`; } },
+  { k: "rvol", l: "RVOL", s: "vs 20 phiên", v: (x) => x.rvol, cell: (x, mx) => `<td class="num${x.rvol === mx && isNum(mx) ? " rvmax" : ""}">${fx(x.rvol)}</td>` },
+  { k: "trend", l: "Trend MA", s: "MA20 · 50 · 200", v: (x) => x.distMA50,
+    cell: (x) => `<td style="min-width:150px"><span class="dots">${dot(x.aboveMA20)}${dot(x.aboveMA50)}${dot(x.aboveMA200)}</span><span class="tr-b ${trCls(x.trend)}">${esc(x.trend)}</span><small>vs MA50 ${fp(x.distMA50, 1)}</small></td>` },
+  { k: "fromHigh52", l: "Cách đỉnh", s: "52 tuần", v: (x) => x.fromHigh52, cell: (x) => `<td class="num ${x.fromHigh52 > -3 ? "pos" : x.fromHigh52 < -20 ? "neg" : "amb"}">${fp(x.fromHigh52, 1)}${x.high52Full === false ? "<small>&lt; 1 năm</small>" : ""}</td>` },
+  { k: "flow", l: "Net flow", s: "10 phiên · ETFIQ", v: (x) => x.etfFlowTotal10,
+    cell: (x) => `<td class="num">${x.etfFlowCoverage === "daily" ? `<span class="${cls(x.etfFlowTotal10)}">${fusd(x.etfFlowTotal10)}</span><small>3 phiên ${fusd(x.etfFlow3)}</small>` : x.etfFlowCoverage === "monthly" ? `<span class="${cls(x.etfFlowMonthly)}">${fusd(x.etfFlowMonthly)}</span><small>tháng ${esc(x.etfFlowAsOf)}</small>` : "<small>N/A</small>"}</td>` },
+  { k: "perp", l: "Mã Bybit", s: "perp tài sản gốc · ETF", v: (x) => ((groupOf(x) || {}).perps || []).length + (etfPerp(x) ? 10 : 0),
+    cell: (x) => { const p = groupPerps(groupOf(x)); const e = etfPerp(x); return `<td>${perpChips(p.list)}${e ? perpChips([e]) : ""}${!p.list.length && !e ? "<small>—</small>" : ""}</td>`; } },
+];
+function renderTable() {
+  const list = S.data.items.filter(inTab).filter(matchQ);
+  const key = S.sortKey || "rank";
+  const col = COLS.find((c) => c.k === key) || COLS[0];
+  const dir = S.sortKey ? S.sortDir : 1;
+  list.sort((a, b) => {
+    const va = col.v(a), vb = col.v(b);
+    if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
+    return (col.txt ? String(va).localeCompare(String(vb), "vi") : va - vb) * dir;
+  });
+  const mx = Math.max(...list.map((x) => (isNum(x.rvol) ? x.rvol : -1)));
+  $("table").innerHTML = `<thead><tr>${COLS.map((c) => `<th data-k="${c.k}" class="${c.th || ""}${c.k === key ? " sorted" : ""}">${c.l}${c.s ? `<small>${c.s}</small>` : ""}</th>`).join("")}</tr></thead>
+    <tbody>${list.map((x) => `<tr>${COLS.map((c) => c.cell(x, mx)).join("")}</tr>`).join("") || `<tr><td colspan="${COLS.length}" class="loading">Không có ETF khớp bộ lọc</td></tr>`}</tbody>`;
+  const lead = list.filter((x) => /Leading/.test(x.rotation)).length, up = list.filter((x) => x.trend === "Uptrend").length;
+  $("tableSub").textContent = `${list.length} ETF · ${lead} Leading · ${up} Uptrend · ${preView() ? "Perf D / RS D = giá pre-market, score theo phiên gần nhất" : "theo phiên " + dmy(S.data.asOf)}`;
+}
+
+function renderFoot() {
+  const d = S.data;
+  $("foot").innerHTML = `Nguồn: ${esc(d.source)}. Benchmark ${esc(d.benchmark)}. Mã Bybit: ${S.bybit ? "kiểm tra trực tiếp với Bybit" : d.bybitLive ? "theo danh sách Bybit lúc build" : "theo danh sách đã kiểm " + esc(dmy(d.bybitAsOf))}.` +
+    (d.errors && d.errors.length ? ` <span class="err">${d.errors.length} lỗi nguồn</span> <small>(${esc(d.errors.slice(0, 3).join(" · "))})</small>` : "");
+}
+function renderAll() {
+  if (!S.data) return;
+  renderHeader(); renderTabs(); renderCards(); renderGroups(); renderRot(); renderChart(); renderTable(); renderFoot();
+}
+
+// ---------- data
+async function fetchJson(url, opts) {
+  const r = await fetch(`${url}${url.includes("?") ? "&" : "?"}t=${Date.now()}`, Object.assign({ cache: "no-store" }, opts || {}));
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+async function load(manual) {
+  if (EMBED && EMBED.textContent.trim().length > 2) {
+    if (!S.data) { S.data = JSON.parse(EMBED.textContent); S.loadedAt = new Date(); renderAll(); }
+    return;
+  }
+  const tries = [];
+  if (window.LiveSrc && LiveSrc.on) tries.push(LiveSrc.file("cross_asset.json", !!manual));
+  tries.push(fetchJson(DATA_URL));
+  const res = await Promise.allSettled(tries);
+  const ok = res.filter((r) => r.status === "fulfilled").map((r) => r.value);
+  if (!ok.length) { S.error = (res[0].reason && res[0].reason.message) || "không tải được"; if (S.data) renderHeader(); else $("badge").innerHTML = `<span class="dot"></span><span>Lỗi: ${esc(S.error)}</span>`; return; }
+  ok.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  S.data = ok[0]; S.error = null; S.loadedAt = new Date();
+  renderAll();
+}
+async function loadBybit() {
+  try {
+    const set = new Set(); let cursor = "";
+    for (let i = 0; i < 10; i++) {
+      const j = await fetch("https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), { cache: "no-store" }).then((r) => r.json());
+      if (j.retCode !== 0) throw new Error(j.retMsg);
+      (j.result.list || []).forEach((it) => { if (it.status === "Trading") set.add(it.symbol); });
+      cursor = j.result.nextPageCursor || ""; if (!cursor) break;
+    }
+    if (set.size) { S.bybit = set; renderAll(); }
+  } catch (e) { /* keep build-time list */ }
+}
+
+// ---------- events
+function setTheme(t) {
+  document.documentElement.dataset.theme = t; store.set("rot.theme", t);
+  document.querySelectorAll("#themeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.theme === t));
+  if (S.data) renderChart();
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest("[data-tab],[data-mode],[data-theme],[data-win],[data-met],th[data-k],th[data-gk],tr.grow");
+  if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; store.set("xa.tab", S.tab); S.focus = null; S.sortKey = null; renderAll(); }
+  else if (t.dataset.mode) { S.mode = t.dataset.mode; store.set("xa.mode", S.mode); renderAll(); }
+  else if (t.dataset.theme) setTheme(t.dataset.theme);
+  else if (t.dataset.win) { S.win = +t.dataset.win; store.set("xa.win", S.win); renderChart(); }
+  else if (t.dataset.met) { S.met = t.dataset.met; store.set("xa.met", S.met); renderChart(); }
+  else if (t.dataset.k) { const k = t.dataset.k, c = COLS.find((x) => x.k === k); if (S.sortKey === k) S.sortDir *= -1; else { S.sortKey = k; S.sortDir = c.asc || c.txt ? 1 : -1; } renderTable(); }
+  else if (t.dataset.gk) { const k = t.dataset.gk, c = GCOLS.find((x) => x.k === k); if (S.gSortKey === k) S.gSortDir *= -1; else { S.gSortKey = k; S.gSortDir = c.asc || c.txt ? 1 : -1; } renderGroups(); }
+  else if (t.classList.contains("grow")) {
+    const [c, n] = t.dataset.g.split("|");
+    S.focus = S.focus && S.focus.cls === c && S.focus.name === n ? null : { cls: c, name: n };
+    renderGroups(); renderChart();
+    if (S.focus) $("chartPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+$("chartReset").onclick = () => { S.focus = null; renderGroups(); renderChart(); };
+$("search").oninput = (e) => { S.q = e.target.value.trim(); renderTable(); };
+$("liveBtn").onclick = async () => { const b = $("liveBtn"); b.disabled = true; try { await load(true); } finally { b.disabled = false; } };
+$("fsBtn").onclick = () => $("tablecard").classList.add("fs");
+$("fsClose").onclick = () => $("tablecard").classList.remove("fs");
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("tablecard").classList.remove("fs"); });
+setTheme(document.documentElement.dataset.theme || "dark");
+load(false); loadBybit();
+setInterval(() => load(false), 60000);
+})();
+</script>
+</body>
+</html>

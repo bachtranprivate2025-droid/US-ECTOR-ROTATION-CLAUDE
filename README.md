@@ -63,3 +63,16 @@ python -m http.server 8000                                    # mở http://loca
 - Ngưỡng rotation, công thức điểm: đầu file `scripts/build_data.py`
 
 Lưu ý: GitHub tự tắt lịch chạy của repo public nếu repo không có commit nào trong 60 ngày — khi đó vào Actions bấm *Enable workflow*.
+## Trang Cross-Asset (`cross-asset.html`)
+
+Bảng tracking ETF **Hàng hoá · Crypto · Thế giới** (55 ETF, 23 nhóm, mỗi nhóm ≥ 2 ETF để đối chiếu), cùng engine với dashboard ngành:
+
+- Perf D / 3D / 1W / 1M / 3M / YTD, RS vs SPY từng khung, Score (0,15·D + 0,35·1W + 0,5·1M), Sức mạnh /5, nhãn Rotation, RS 10 phiên, RVOL
+- Trend MA20/50/200 (Uptrend / Hồi phục / Điều chỉnh / Downtrend), cách đỉnh 52 tuần, Net flow 10 phiên (ETFIQ)
+- Bảng sức mạnh theo nhóm + cột **Đối chiếu** (mọi ETF trong nhóm cùng dấu RS 1W), rotation alert từng lớp tài sản, chart perf/RS 15 hoặc 100 phiên
+- Mã Bybit: perp tài sản gốc (BTC, ETH, SOL, XRP, XAUT, PAXG, XAU, XAG) và perp của chính ETF (IBIT, EWJ, EWT, EWY, EWZ — snapshot 09/12/2026 trong config, tự kiểm lại với Bybit mỗi lần build và khi mở trang)
+- Có Pre-market như trang chính
+
+Dữ liệu: `scripts/build_cross_asset.py` → `data/cross_asset.json` (bước riêng trong *Update rotation data*, lỗi không làm hỏng deploy) và `cross_asset.json` trên nhánh `live-data` (Live data loop). Danh mục: `config/cross_asset.json`.
+
+Chạy thử offline: `python scripts/build_cross_asset.py --mock --now 2026-12-08T11:00` rồi mở `http://localhost:8000/cross-asset.html`.
