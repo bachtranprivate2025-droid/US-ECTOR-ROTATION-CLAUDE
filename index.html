@@ -82,6 +82,19 @@ h1{margin:4px 0 4px;font-size:30px;letter-spacing:-.01em;font-weight:800;color:v
 .lg{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border:1px solid var(--line);border-radius:3px;padding:3px 10px;font-size:12px}
 .lg i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .lg small{font-size:10.5px}
+.legend .lg.tg{cursor:pointer;user-select:none} .legend .lg.tg:hover{border-color:var(--accent-b)}
+.legend .lg.tg::after{content:"×";margin-left:2px;color:var(--muted);font-size:13px;line-height:1}
+.legend .lg.idx::after{content:none}
+.pickbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
+.pickbar .pk{font:inherit;font-size:11.5px;padding:2px 8px;border-radius:3px;border:1px dashed var(--line2);background:transparent;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.pickbar .pk i{width:8px;height:8px;border-radius:50%;display:inline-block;background:transparent;border:1px solid var(--line2)}
+.pickbar .pk.on{border-style:solid;border-color:var(--line2);background:var(--chip);color:var(--text);font-weight:600}
+.pickbar .pk:hover{border-color:var(--accent-b)}
+.pickbar .pk .v{font-weight:400;font-size:10.5px}
+.pickbar .ttl{font-size:11.5px;color:var(--muted);margin-right:2px}
+.pickbar .act{font:inherit;font-size:11.5px;padding:2px 8px;border-radius:3px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer}
+.pickbar .act.on{background:var(--accent-d);border-color:var(--accent-b);color:var(--accent)}
+.pickbar.closed .pk{display:none}
 .chartbox{position:relative;height:340px;margin-top:6px}
 .pager{display:flex;justify-content:center;gap:6px;margin-top:8px}
 .pager button{min-width:32px;height:30px;border-radius:3px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;font:inherit}
@@ -285,6 +298,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
       <span style="display:inline-flex;gap:8px;align-items:center"><a class="pill acc" href="intraday.html" title="Xem chi tiết rotation trong phiên">Intraday chi tiết →</a><span class="idx-pair" id="idxBtns"><button class="btn idx-btn" data-i="SPY" title="Hiện / ẩn đường SPY">SPY</button><button class="btn idx-btn" data-i="NQ" title="Hiện / ẩn đường NQ (theo QQQ)">NQ</button></span><span class="seg" id="chartGroup"><button data-tab="main">Main · 11</button><button data-tab="sub">Sub-sections</button></span></span>
     </div>
     <div class="legend" id="legend"></div>
+    <div class="pickbar" id="pickbar"></div>
     <div class="chartbox"><canvas id="chart"></canvas></div>
     <div class="wintools">
       <span class="seg" id="winSeg"><button data-w="15">15 phiên</button><button data-w="30">30</button><button data-w="60">60</button><button data-w="100">100</button></span>
@@ -361,8 +375,10 @@ async function fetchJson(url) {
   return r.json();
 }
 const PAGE = 6;
-const COLORS_D = ["#e6b07a", "#6aaee8", "#5fcf8f", "#b99ae6", "#e88aa3", "#d9d9d9"];
-const COLORS_L = ["#c0661a", "#1f6fc4", "#178a4a", "#7c4fc9", "#c2416b", "#55555c"];
+const COLORS_D = ["#e6b07a", "#6aaee8", "#5fcf8f", "#b99ae6", "#e88aa3", "#d9d9d9",
+  "#4fd1c5", "#f6993f", "#9bd35a", "#7f9cf5", "#f687b3", "#c4a484", "#63b3ed", "#a0aec0"];
+const COLORS_L = ["#c0661a", "#1f6fc4", "#178a4a", "#7c4fc9", "#c2416b", "#55555c",
+  "#0f8a80", "#c25e00", "#5a8f1a", "#3c56c4", "#b83280", "#8a6a3a", "#1a7fb5", "#6b7280"];
 const isLight = () => document.documentElement.dataset.theme === "light";
 const TH = () => isLight()
   ? { grid: "#ebe6de", zero: "#d8b98f", tick: "#6b6b72", tipBg: "#ffffff", tipBd: "#e2bd93", tipTitle: "#a8631f", tipBody: "#1c1c1f",
@@ -375,7 +391,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 };
 const S = { data: null, mode: store.get("rot.mode", "auto"), tab: store.get("rot.tab", "main"),
-            sortKey: null, sortDir: -1, page: 0, showIdx: (() => { try { return Object.assign({ SPY: true, NQ: true }, JSON.parse(store.get("rot.idx2", "{}"))); } catch (e) { return { SPY: true, NQ: true }; } })(), win: +store.get("rot.win", "15") || 15, winEnd: null, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
+            sortKey: null, sortDir: -1, page: 0,
+            pick: (() => { try { const p = JSON.parse(store.get("rot.pick", "{}")); return { main: Array.isArray(p.main) ? p.main : null, sub: Array.isArray(p.sub) ? p.sub : null }; } catch (e) { return { main: null, sub: null }; } })(),
+            pickOpen: store.get("rot.pickOpen", "1") === "1", showIdx: (() => { try { return Object.assign({ SPY: true, NQ: true }, JSON.parse(store.get("rot.idx2", "{}"))); } catch (e) { return { SPY: true, NQ: true }; } })(), win: +store.get("rot.win", "15") || 15, winEnd: null, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -559,9 +577,12 @@ function renderChart() {
   const pre = preView(), T = TH();
   COLORS = isLight() ? COLORS_L : COLORS_D;
   const series = chartSeries(); if (!series.length) return;
+  const custom = S.pick[S.tab] ? S.pick[S.tab].filter((t) => series.some((x) => x.t === t)) : null;
   const pages = pagesOf(series);
   if (S.page >= pages.length) S.page = 0;
-  const cur = pages[S.page];
+  // custom pick: lines in pick order (stable colours), legend sorted by perf; otherwise the auto pages
+  const cur = custom ? custom.map((t) => series.find((x) => x.t === t)) : pages[S.page];
+  const colOf = (i) => COLORS[i % COLORS.length];
   const W = winRange(), live = series[0].live, prePt = pre && live;
   const labels = series[0].labels.slice();
   if (prePt) labels.push(`${dmy(d.preMarket.date).slice(0, 5)} PRE`);
@@ -576,18 +597,20 @@ function renderChart() {
   $("winLbl").textContent = W ? (W.latest ? `đến phiên mới nhất · kéo trái để xem lùi` : `${W.N - 1 - W.e} phiên trước hiện tại`) : "";
   const idx = indexSeries(), IC = IDX_COLORS[isLight() ? "light" : "dark"];
   document.querySelectorAll("#idxBtns button").forEach((b) => b.classList.toggle("on", !!S.showIdx[b.dataset.i]));
-  $("legend").innerHTML = cur.concat(idx).map((s, i) => {
+  const legendOrder = cur.map((s, i) => [s, i]).sort((a, b) => (custom ? b[0].latest - a[0].latest : 0));
+  $("legend").innerHTML = legendOrder.map(([s, i]) => [s, i]).concat(idx.map((s) => [s, -1])).map(([s, i]) => {
     const late = s.status === "delayed" || s.status === "stale";
-    const col = s.idx ? IC[s.t] : COLORS[i];
-    return `<span class="lg${s.idx ? " idx" : ""}"><i style="background:${col}"></i><b>${s.t}</b> <span class="${cls(s.latest)} num">${fp(s.latest)}</span>${prePt && s.asOf ? ` <small>${etTime(s.asOf)}${late ? " · trễ" : ""}</small>` : ""}</span>`;
+    const col = s.idx ? IC[s.t] : colOf(i);
+    return `<span class="lg${s.idx ? " idx" : " tg"}"${s.idx ? "" : ` data-t="${s.t}" title="Bấm để ẩn ${s.t}"`}><i style="background:${col}"></i><b>${s.t}</b> <span class="${cls(s.latest)} num">${fp(s.latest)}</span>${prePt && s.asOf ? ` <small>${etTime(s.asOf)}${late ? " · trễ" : ""}</small>` : ""}</span>`;
   }).join("");
   $("chartNote").textContent = pre
     ? `Giá trị PRE là performance lũy kế nối tiếp cùng giá gốc của chart. Thời gian bên mỗi mã là giờ giá nguồn; dữ liệu có thể trễ. Lần tải: ${localStamp(S.loadedAt || new Date())}.`
-    : `Trang ${S.page + 1}/${pages.length}: trang đầu gồm 5 mã mạnh nhất + mã yếu nhất.`;
+    : custom ? `Đang tự chọn ${custom.length}/${series.length} mã — bấm chip phía trên để bật/tắt, "Mặc định" để về Top 5 + yếu nhất.${custom.length ? "" : " Chưa chọn mã nào."}`
+    : `Trang ${S.page + 1}/${pages.length}: trang đầu gồm 5 mã mạnh nhất + mã yếu nhất · bấm một chip để ẩn mã đó, hoặc bật/tắt mã ở hàng "Chọn mã".`;
   const datasets = cur.map((s, i) => ({
     label: s.t,
     data: prePt ? s.vals.concat([s.pre]) : s.vals,
-    borderColor: COLORS[i], backgroundColor: COLORS[i], borderWidth: 2, tension: 0.3,
+    borderColor: colOf(i), backgroundColor: colOf(i), borderWidth: 2, tension: 0.3,
     pointRadius: (c) => (prePt && c.dataIndex === labels.length - 1 ? 4 : 0), pointHoverRadius: 4,
     spanGaps: false,
     segment: { borderDash: (c) => (prePt && c.p1DataIndex === labels.length - 1 ? [5, 4] : undefined) },
@@ -612,10 +635,36 @@ function renderChart() {
   S.chartTheme = isLight();
   if (S.chart) { S.chart.data.labels = labels; S.chart.data.datasets = datasets; S.chart.update(); }
   else S.chart = new Chart($("chart"), { type: "line", data: { labels, datasets }, options: opts });
+  renderPick(series, cur, custom, colOf);
   const pg = $("pager");
+  pg.style.display = custom ? "none" : "";
   pg.innerHTML = `<button data-p="prev" ${S.page === 0 ? "disabled" : ""}>‹</button>` +
     pages.map((_, i) => `<button data-p="${i}" class="${i === S.page ? "on" : ""}">${i + 1}</button>`).join("") +
     `<button data-p="next" ${S.page === pages.length - 1 ? "disabled" : ""}>›</button>`;
+}
+
+function renderPick(series, cur, custom, colOf) {
+  const on = new Map(cur.map((s, i) => [s.t, i]));
+  const all = series.slice().sort((a, b) => b.latest - a.latest);
+  $("pickbar").className = "pickbar" + (S.pickOpen ? "" : " closed");
+  $("pickbar").innerHTML =
+    `<button class="act${S.pickOpen ? " on" : ""}" data-a="open" title="Hiện / ẩn danh sách mã để bật/tắt">Chọn mã ${S.pickOpen ? "▴" : "▾"}</button>` +
+    `<button class="act" data-a="all" title="Hiện tất cả ${series.length} mã">Tất cả</button>` +
+    `<button class="act" data-a="none" title="Ẩn hết, rồi bật từng mã">Bỏ hết</button>` +
+    `<button class="act${custom ? "" : " on"}" data-a="auto" title="Về chế độ trang: Top 5 + mã yếu nhất">Mặc định</button>` +
+    all.map((s) => { const i = on.get(s.t), c = i != null ? colOf(i) : "";
+      return `<button class="pk${i != null ? " on" : ""}" data-t="${s.t}" title="${i != null ? "Ẩn" : "Hiện"} ${s.t}"><i${c ? ` style="background:${c};border-color:${c}"` : ""}></i>${s.t} <span class="v ${cls(s.latest)}">${fp(s.latest)}</span></button>`; }).join("");
+}
+function setPick(list) {
+  S.pick[S.tab] = list; store.set("rot.pick", JSON.stringify(S.pick)); renderChart();
+}
+function togglePick(t) {
+  const series = chartSeries(); if (!series.length) return;
+  let list = S.pick[S.tab];
+  if (!list) { const pages = pagesOf(series); list = (pages[S.page] || []).map((s) => s.t); }   // start from the page on screen
+  list = list.filter((x) => series.some((s) => s.t === x));
+  list = list.includes(t) ? list.filter((x) => x !== t) : list.concat([t]);
+  setPick(list);
 }
 
 // ---------- table
@@ -974,6 +1023,18 @@ $("idxBtns").addEventListener("click", (e) => {
 $("chartGroup").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.dataset.tab === S.tab) return;
   S.tab = b.dataset.tab; store.set("rot.tab", S.tab); S.page = 0; renderAll();
+});
+$("legend").addEventListener("click", (e) => {
+  const c = e.target.closest(".lg.tg"); if (c) togglePick(c.dataset.t);
+});
+$("pickbar").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.t) return togglePick(b.dataset.t);
+  const a = b.dataset.a;
+  if (a === "open") { S.pickOpen = !S.pickOpen; store.set("rot.pickOpen", S.pickOpen ? "1" : "0"); return renderChart(); }
+  if (a === "all") return setPick(chartSeries().slice().sort((x, y) => y.latest - x.latest).map((s) => s.t));
+  if (a === "none") return setPick([]);
+  if (a === "auto") { S.page = 0; return setPick(null); }
 });
 $("pager").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
