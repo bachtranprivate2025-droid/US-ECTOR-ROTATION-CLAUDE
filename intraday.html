@@ -130,6 +130,31 @@ td.rk{color:var(--dim)}
 .hm .c.win{box-shadow:inset 0 -2px 0 var(--accent)}
 .hm .d{height:22px;display:flex;align-items:center;justify-content:flex-end;padding-right:4px;font-weight:700}
 .g2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+/* leader map: strongest stocks in the strongest sectors */
+.segs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.lmapwrap{overflow-x:auto;margin-top:12px;padding-bottom:4px}
+.lmap{display:grid;grid-template-columns:repeat(var(--n,11),minmax(96px,1fr));gap:8px;align-items:end;min-width:calc(var(--n,11) * 104px)}
+.lcol{display:flex;flex-direction:column;justify-content:flex-end;min-width:0}
+.lhead{text-align:center;font-family:var(--mono);font-size:12px;font-weight:700;margin-bottom:5px}
+.lhead.pos{color:var(--pos,#3ecf7a)} .lhead.neg{color:var(--neg,#ff6b6b)}
+.lhead small{display:block;color:var(--dim);font-family:inherit;font-weight:500;font-size:10px}
+.lb{display:block;text-align:center;text-shadow:0 1px 2px #000a;padding:6px 4px 5px;border-bottom:1px solid var(--bg);color:#fff;line-height:1.25;position:relative;text-decoration:none}
+.lb:first-of-type{border-radius:3px 3px 0 0} .lb:last-of-type{border-radius:0 0 3px 3px}
+.lb:hover{outline:1px solid var(--accent);z-index:1}
+.lb.weak{opacity:.45}
+.lb b{font-family:var(--mono);font-size:13px;letter-spacing:.03em}
+.lb .lp{display:block;font-family:var(--mono);font-size:12px;font-weight:700}
+.lb .lp.pos{color:#7dffb0} .lb .lp.neg{color:#ff9b9b} .lb .lp.flat{color:#ffd166}
+.lb .lr{display:block;font-family:var(--mono);font-size:10.5px;color:#ffffffcc}
+.lb .lr.bt{color:#ffd78a;font-weight:700}
+.by{position:absolute;top:3px;right:3px;font-size:8.5px;font-weight:800;letter-spacing:.02em;padding:0 3px;border-radius:2px;background:#f7a600;color:#111;font-family:var(--mono)}
+.by.inl{position:static;display:inline-block;vertical-align:1px}
+.lname{text-align:center;margin-top:7px;font-size:11.5px;color:var(--muted);line-height:1.3}
+.lname b{display:block;color:var(--accent);font-family:var(--mono);font-size:12.5px}
+.lname .ep{display:block;margin-top:2px;font-family:var(--mono);font-size:10px;color:#f7a600}
+.lempty{color:var(--dim);font-size:12px;text-align:center;padding:16px 0}
+html[data-theme="light"] .lb{border-bottom-color:#fff}
+
 .rots{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:10px}
 .rot{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:3px;padding:8px 10px;background:var(--panel2);cursor:pointer}
 .rot:hover{border-color:var(--accent-b)}
@@ -241,6 +266,18 @@ body.fs-lock{overflow:hidden}
       </div><div class="rh" id="rankH"></div><div class="sc"><table><thead><tr><th>#</th><th>Mã</th><th id="thVal">Perf</th><th title="Thay đổi 15 phút gần nhất (điểm %)">15′</th><th title="Thay đổi thứ hạng so với 30 phút trước">Δ hạng</th></tr></thead><tbody id="rankB"></tbody></table></div></div>
     </div>
     <div class="rule">Rê chuột để xem mọi mã tại từng phút · <b>kéo chuột</b> trên chart để chọn khung giờ (perf tính lại từ đầu khung) · bấm để ghim thời điểm · bấm dòng trong bảng để thêm/bớt đường · phím ← → dời thời điểm, Esc bỏ khung · <b>vòng xoay</b>: kéo vòng ngoài để nhảy giờ, xoay núm giữa / lăn chuột để nhích từng nến (Shift = 5), giữ nút ±1′ để chạy liên tục.</div>
+  </section>
+
+  <section class="panel" id="lmPanel">
+    <div class="ph">
+      <div><h2>Bản đồ mã mạnh nhất trong ngành mạnh nhất</h2><div class="sub" id="lmSub">—</div></div>
+      <div class="segs">
+        <div class="seg" id="lmGroup"><button data-g="main">11 Sector</button><button data-g="sub12">Sub top 12</button><button data-g="sub">Sub tất cả</button></div>
+        <div class="seg" id="lmMode"><button data-m="multi">RS đa khung</button><button data-m="rs">RS nhanh 1D</button><button data-m="perf">Biến động giá</button></div>
+      </div>
+    </div>
+    <div class="lmapwrap"><div class="lmap" id="lmMap"></div></div>
+    <div class="rule" id="lmNote"></div>
   </section>
 
   <section class="panel">
@@ -762,6 +799,116 @@ $("#lead").addEventListener("click", (e) => {
   stopPlay(); S.asof = k; full();
 });
 
+// ---------------------------------------------------------------- leader map (strongest stocks in the strongest sectors)
+// Sectors are ordered by this page's intraday value at the pinned / latest minute (same Gốc / Đo as the chart);
+// the stocks in each column come from the dashboard data (rotation.json, rebuilt every minute in the session).
+const LEAD_COLORS = { XLK: "#1f4f8a", XLF: "#2b6f5e", XLV: "#7a2f4f", XLY: "#8a5a1f", XLC: "#5a3f8a", XLI: "#4f5a66",
+  XLP: "#2f6f8a", XLE: "#7a3a1f", XLU: "#6f6f1f", XLRE: "#3f6f2f", XLB: "#6f4f3a", CRYPTO: "#8a6a10" };
+const SUB_PARENT = { SMH: "XLK", SOXX: "XLK", DRAM: "XLK", IGV: "XLK", SKYY: "XLK", CIBR: "XLK", BUG: "XLK", ARKK: "XLK", ARKW: "XLK",
+  KRE: "XLF", KBE: "XLF", KIE: "XLF", IAK: "XLF", HYG: "XLF", JNK: "XLF", XBI: "XLV", IBB: "XLV", ARKG: "XLV", PJP: "XLV", IHE: "XLV",
+  ITB: "XLY", XHB: "XLY", PEJ: "XLY", JETS: "XLI", ITA: "XLI", XAR: "XLI", SHLD: "XLI", PAVE: "XLI", IFRA: "XLI",
+  XOP: "XLE", IEO: "XLE", URA: "XLE", URNM: "XLE", ICLN: "XLU", TAN: "XLU", XME: "XLB", PICK: "XLB", COPX: "XLB", LIT: "XLB", REMX: "XLB",
+  GDX: "XLB", GDXJ: "XLB", IBIT: "CRYPTO", ETHA: "CRYPTO", BSOL: "CRYPTO", WGMI: "CRYPTO", BLOK: "CRYPTO" };
+const LM_MIN = 60, LM_MAX = 5, LM_TOP = 12;
+const lmStore = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
+const LM = { g: lmStore.get("rot.lmg", "sub12"), m: lmStore.get("rot.lmm", "perf"), rot: null, err: null };
+const isNum = (x) => typeof x === "number" && isFinite(x);
+const fn1 = (x) => (isNum(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(2).replace(".", ",") : "—");
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+// Bybit perps: same live list + cache as the daily dashboard (key rot.bybit, refreshed at most every 6 h)
+const BY = { stock: null, etf: null, at: null };
+async function loadBybit() {
+  try {
+    const c = JSON.parse(lmStore.get("rot.bybit", "null") || "null");
+    if (c && Date.now() - c.at < 6 * 3600e3 && new Date(c.at).toDateString() === new Date().toDateString()) { Object.assign(BY, { stock: new Set(c.stock), etf: new Set(c.etf), at: c.at }); return; }
+  } catch (e) { /* ignore */ }
+  try {
+    const stock = [], etf = []; let cursor = "";
+    for (let i = 0; i < 6; i++) {
+      const j = await fetch("https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), { cache: "no-store" }).then((r) => r.json());
+      if (j.retCode !== 0) throw new Error(j.retMsg);
+      for (const it of j.result.list) { if (it.status !== "Trading") continue; if (it.symbolType === "stock") stock.push(it.symbol); else if (it.symbolType === "ETF") etf.push(it.symbol); }
+      cursor = j.result.nextPageCursor; if (!cursor) break;
+    }
+    if (!stock.length) throw new Error("empty");
+    const at = Date.now(); Object.assign(BY, { stock: new Set(stock), etf: new Set(etf), at });
+    lmStore.set("rot.bybit", JSON.stringify({ stock, etf, at }));
+  } catch (e) { /* keep the snapshot from rotation.json */ }
+}
+function bybitOf(t, snap) {
+  if (!BY.stock) return snap || null;
+  const b = String(t).replace(".", ""), s = [b + "USDT", b + "STOCKUSDT", b + "XUSDT"].find((x) => BY.stock.has(x));
+  return s ? s + ".P" : null;
+}
+function bybitEtf(x) { if (!BY.etf) return x.bybitEtfPerp || null; return BY.etf.has(x.ticker + "USDT") ? x.ticker + "USDT.P" : null; }
+async function loadRot(force) {
+  try {
+    const liveDay = live && live.session !== "closed";
+    LM.rot = GH && window.LiveSrc && LiveSrc.on && (liveDay || force) ? await LiveSrc.file("rotation.json", !!force)
+      : await getJson("data/rotation.json", true);
+    LM.err = null;
+  } catch (e) { LM.err = e.message; }
+  renderLM();
+}
+function renderLM() {
+  document.querySelectorAll("#lmGroup button").forEach((b) => b.classList.toggle("on", b.dataset.g === LM.g));
+  document.querySelectorAll("#lmMode button").forEach((b) => b.classList.toggle("on", b.dataset.m === LM.m));
+  const map = $("#lmMap");
+  if (!doc || !V) return;
+  const R = LM.rot;
+  if (!R) { map.innerHTML = `<div class="lempty">${LM.err ? "Không tải được dữ liệu cổ phiếu: " + esc(LM.err) : "Đang tải dữ liệu cổ phiếu…"}</div>`; return; }
+  const g = LM.g, m = LM.m, isSub = g !== "main";
+  const k = S.asof != null ? Math.min(S.asof, V.end) : V.end;
+  const pre = R.session === "premarket";
+  const lp = (r) => (pre ? (r.pre || {}).perf : r.perfD), lrt = (r) => (pre ? (r.pre || {}).rating : r.rating), lrs = (r) => (pre ? (r.pre || {}).rs : r.rsD);
+  const byNum = (f) => (a, b) => (isNum(f(b)) ? f(b) : -1e9) - (isNum(f(a)) ? f(a) : -1e9);
+  const rows = new Map(((isSub ? R.sub : R.main) || []).map((x) => [x.ticker, x]));
+  const tick = ((isSub ? doc.groups.sub : doc.groups.main) || []).filter((t) => doc.tickers[t] && rows.has(t));
+  // intraday value of each ETF at minute k (chart's base and metric)
+  const iv = (t) => {
+    const r = doc.tickers[t], b = baseOf(t); if (!r || !b || k < 0) return null;
+    const f = r.F[k]; if (f == null) return null;
+    let v = (f / b - 1) * 100;
+    if (S.metric === "rs") { const sr = doc.tickers.SPY, sb = baseOf("SPY"), sf = sr && sr.F[k]; if (sf == null || !sb) return null; v -= (sf / sb - 1) * 100; }
+    return v;
+  };
+  const pool = [...rows.values()].flatMap((x) => x.leaders || []).filter((r) => isNum(r.score)).sort((a, b) => a.score - b.score);
+  const mRate = new Map(pool.map((r, i) => [r, pool.length > 1 ? Math.round(1 + 98 * i / (pool.length - 1)) : 50]));
+  const rt = (r) => (m === "multi" ? mRate.get(r) : lrt(r));
+  let secs = tick.map((t) => {
+    const x = rows.get(t), L = (x.leaders || []).slice();
+    let st;
+    if (m === "perf") st = L.sort(byNum(lp)).slice(0, LM_MAX);
+    else if (m === "multi") st = L.sort(byNum(rt)).slice(0, LM_MAX);
+    else { const all = L.sort(byNum(lrt)); st = all.filter((r) => lrt(r) >= LM_MIN).slice(0, LM_MAX); if (!st.length) st = all.slice(0, 1); }
+    return { x, st, v: iv(t) };
+  }).filter((s) => s.st.length).sort((a, b) => (isNum(b.v) ? b.v : -1e9) - (isNum(a.v) ? a.v : -1e9));
+  if (g === "sub12") secs = secs.slice(0, LM_TOP);
+  const stale = R.asOf !== doc.date;
+  $("#lmSub").textContent = `${isSub ? (g === "sub12" ? `Sub-sector · top ${LM_TOP} nhóm` : `Sub-sector · ${secs.length} nhóm`) : "Main sectors"} · trái → phải: mạnh → yếu theo ${S.metric === "rs" ? "RS vs SPY" : "perf"} trong phiên lúc ${hhmm(k)} ET · trong cột: ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên`;
+  if (!secs.length) { map.innerHTML = `<div class="lempty">Chưa có dữ liệu ngành ở thời điểm này.</div>`; return; }
+  map.style.setProperty("--n", secs.length);
+  map.innerHTML = secs.map(({ x, st, v }) => {
+    const base = LEAD_COLORS[x.ticker] || LEAD_COLORS[SUB_PARENT[x.ticker]] || "#444", ep = bybitEtf(x);
+    const head = `<div class="lhead ${cls(v)}">${fmt(v)}<small>lúc ${hhmm(k)}${S.metric === "rs" ? " · RS" : ""}</small></div>`;
+    const blocks = st.map((r, i) => {
+      const val = lp(r), by = bybitOf(r.t, r.bybit), weak = m === "multi" && !(rt(r) >= LM_MIN);
+      return `<a class="lb${weak ? " weak" : ""}" style="background:${shade(base, i * 0.075)}" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(r.t)}" target="_blank" rel="noopener" title="${esc(r.t)}${by ? " · Bybit " + esc(by) : " · không có perp Bybit"} · 1W ${fmt(r.perfW, 1)} · 1M ${fmt(r.perfM, 1)}">`
+        + `${by ? `<span class="by">BYBIT</span>` : ""}<b>${esc(r.t)}</b><span class="lp ${cls(val)}">${fmt(val, 1)}</span>`
+        + `<span class="lr">RS ${isNum(rt(r)) ? rt(r) : "–"} · ${m === "multi" ? fn1(r.score) : fmt(lrs(r), 1)}</span>${by ? `<span class="lr bt">${esc(by)}</span>` : ""}</a>`;
+    }).join("");
+    const par = isSub && SUB_PARENT[x.ticker] ? `<small> · ${SUB_PARENT[x.ticker] === "CRYPTO" ? "Crypto" : SUB_PARENT[x.ticker]}</small>` : "";
+    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${esc(x.ticker)}</b>${esc(x.name)}${par}${ep ? `<span class="ep">ETF perp ${esc(ep)}</span>` : ""}</div></div>`;
+  }).join("");
+  const upd = R.updatedAt ? new Date(R.updatedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "—";
+  $("#lmNote").innerHTML = (stale ? `<b style="color:var(--neg,#ff6b6b)">Lưu ý: đang xem phiên ${dLabel(doc.date)} nhưng dữ liệu cổ phiếu là phiên ${esc(R.asOf)} (mới nhất) — chỉ thứ tự ngành là của ngày đang xem.</b> ` : "")
+    + `Thứ tự ngành theo chart trong phiên ở thời điểm đang ghim / mới nhất (kéo vòng xoay hoặc bấm chart để đổi giờ). Cổ phiếu trong cột: giá ${pre ? "pre-market" : "hôm nay"} mới nhất (cập nhật ${upd} UTC+7, mỗi phút trong phiên), không phải giá tại phút đang ghim. `
+    + (m === "perf" ? `Biến động giá: xếp theo % tăng giá (tối đa ${LM_MAX} mã). ` : m === "multi" ? `RS đa khung: thứ hạng 1–99 của điểm 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M so với SPY; ô mờ = RS dưới ${LM_MIN}. ` : `RS nhanh 1D: thứ hạng 1–99 của RS ngày (perf − SPY); lấy mã RS ≥ ${LM_MIN}, ít nhất 1 mã. `)
+    + `<span class="by inl">BYBIT</span> = có Stock Perp trên Bybit, mã perp ghi dưới ô (nguồn: Bybit ${BY.at ? "live " + new Date(BY.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "snapshot"}); "ETF perp" dưới tên ngành = ETF có perp.`;
+}
+$("#lmGroup").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.g = b.dataset.g; lmStore.set("rot.lmg", LM.g); renderLM(); });
+$("#lmMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.m = b.dataset.m; lmStore.set("rot.lmm", LM.m); renderLM(); });
+
 // ---------------------------------------------------------------- multi-session history
 const HSTEP = 15, HN = (N - OPEN) / HSTEP;
 const HS = { n: 10, win: "", sort: "avg", sum: null, err: null };
@@ -1111,6 +1258,7 @@ function full(heavy) {
   V = buildView();
   drawStatic(); drawOverlay(); renderSide(); renderLegend(); syncControls();
   if (heavy !== false) { renderHeat(); renderRot(); renderLeaders(); renderHist(); }
+  renderLM();
   const k = asofK();
   $("#chartSub").textContent = `${dLabel(doc.date)} · ${S.metric === "rs" ? "RS vs SPY (điểm %)" : "perf lũy kế"} ${S.win ? `từ ${hhmm(S.win[0])} đến ${hhmm(S.win[1] + 1)}` : S.base === "o" ? "từ giá mở cửa 09:30" : "từ giá đóng cửa phiên trước"} · nến ${S.res} phút · ${V.mem.length} ETF${S.asof != null ? ` · ghim ${hhmm(k)}` : ""}`;
   writeHash();
@@ -1186,6 +1334,7 @@ async function refreshLive(force) {
     err = null;
   } catch (e) { err = "Lỗi live: " + e.message; }
   busy = false;
+  if (liveOpen() || force) loadRot(force);
   if (nb) { nb.disabled = false; nb.textContent = "⟳ Cập nhật"; }
   setBadge(); schedulePoll(force ? undefined : changed);
 }
@@ -1227,6 +1376,8 @@ async function init() {
   fillDates();
   await loadDate(S.date);
   loadSummary();
+  loadBybit().then(renderLM);
+  loadRot(false);
 }
 let rzT = null;
 new ResizeObserver(() => { clearTimeout(rzT); rzT = setTimeout(() => { resize(); if (doc) full(true); }, 80); }).observe(box);
