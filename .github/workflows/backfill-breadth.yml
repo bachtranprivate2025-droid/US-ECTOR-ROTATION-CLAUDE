@@ -1,0 +1,41 @@
+name: Backfill market breadth history
+
+# Rebuilds the Leader / Bottom scan history from free Yahoo daily bars (scripts/backfill_market_breadth.py)
+# and commits config/market_breadth_seed.json; the live build merges it into marketBreadthHistory.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/backfill_market_breadth.py, .github/workflows/backfill-breadth.yml]
+  schedule:
+    - cron: "17 23 * * 5"   # weekly refresh, Friday after the close
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: backfill-breadth
+  cancel-in-progress: true
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q yfinance pandas numpy
+      - run: python scripts/backfill_market_breadth.py 160
+      - name: Commit the seed and redeploy the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name github-actions && git config user.email actions@github.com
+          git add config/market_breadth_seed.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -qm "data: market breadth history seed (Yahoo daily)"
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 5; done
+          gh workflow run update.yml --ref main || true

@@ -134,7 +134,7 @@ html[data-theme="light"] .bigbar{border-color:#111}
   <section class="panel" id="mktPanel">
     <div class="ph">
       <div><h2>Market breadth · hướng thị trường</h2><div class="sub" id="mktSub">—</div></div>
-      <div class="ctrls"><span class="lbl">Lịch sử</span><div class="seg" id="histSeg"><button data-n="20">20 phiên</button><button data-n="60">60</button><button data-n="120">120</button></div></div>
+      <div class="ctrls"><span class="lbl">Lịch sử</span><div class="seg" id="histSeg"><button data-n="20">20 phiên</button><button data-n="60">60</button><button data-n="120">120</button><button data-n="160">160</button></div></div>
     </div>
     <div class="gauge">
       <div>
@@ -250,7 +250,7 @@ function renderMarket() {
   $("mktSub").textContent = `${m.universe} cổ phiếu Mỹ vốn hoá > 300 triệu USD · phiên ${dm(d.asOf)}${d.session === "regular" ? " (đang chạy)" : d.session === "premarket" ? " (pre-market: số liệu phiên trước)" : ""}`;
   $("mktNote").innerHTML = `<b>Leader scan</b> = RS top 20% (0,4·Perf 3T + 0,6·Perf 6T, xếp hạng trong toàn rổ) · giá &gt; EMA20 &gt; EMA50 · cách đỉnh 52 tuần không quá 25%. `
     + `<b>Bottom scan</b> = RS bottom 20% · giá &lt; EMA20 &lt; EMA50 · cách đáy 52 tuần không quá 25%. Nguồn: TradingView scanner, cập nhật mỗi phút trong phiên. `
-    + `Số đếm Leader/Bottom được lưu mỗi phiên từ ${dm(Object.keys(d.marketBreadthHistory || {}).sort()[0])}; % S&amp;P 500 trên MA50 của các phiên trước đó là ước tính trung bình 11 ngành.`;
+    + `Lịch sử: các phiên trước tính lại từ giá ngày Yahoo Finance (miễn phí) với cùng công thức, trên danh sách mã hiện tại; từ phiên có dữ liệu live trở đi là số TradingView chốt cuối phiên.`;
   drawHist();
 }
 function drawHist() {

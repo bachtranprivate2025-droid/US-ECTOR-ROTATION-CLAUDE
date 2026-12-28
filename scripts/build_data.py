@@ -761,7 +761,23 @@ def resolve_members(groups: dict, universe: dict, sp500: set, holdings: dict) ->
     return out
 
 
-MARKET_KEEP_DAYS = 120
+MARKET_KEEP_DAYS = 160
+
+
+def market_seed() -> dict:
+    """config/market_breadth_seed.json (written by the backfill workflow): fresh copy from main if possible."""
+    import os
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" in repo:
+        try:
+            return http_json(f"https://raw.githubusercontent.com/{repo}/main/config/market_breadth_seed.json?t={int(time.time())}", retries=1)
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "market_breadth_seed.json")) as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def market_breadth(rows: list[dict], sp500: set, out: dict) -> None:
@@ -889,6 +905,9 @@ def compute_breadth(fetcher, groups: dict, result: dict, today: str, now: dateti
     log(f"breadth done in {time.time() - t0:.1f}s {meta}")
     mkt = result_meta.get("market")
     mhist = {d: dict(v) for d, v in (prev.get("marketBreadthHistory") or {}).items()}
+    for d, v in (market_seed().get("history") or {}).items():   # Yahoo backfill; live values win
+        if d < today and d not in mhist:
+            mhist[d] = v
     if mkt:
         mhist[today] = {k: mkt[k] for k in ("leaders", "laggards", "up4", "down4")} | {
             "ma20": mkt["sp500"]["ma20"], "ma50": mkt["sp500"]["ma50"], "ma200": mkt["sp500"]["ma200"]}
