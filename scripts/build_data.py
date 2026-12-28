@@ -187,7 +187,8 @@ class LiveFetcher:
                        {"left": "type", "operation": "equal", "right": "stock"},
                        {"left": "is_primary", "operation": "equal", "right": True}],
             "markets": ["america"],
-            "columns": ["name", "sector", "industry", "close", "SMA20", "SMA50", "SMA200"],
+            "columns": ["name", "sector", "industry", "close", "SMA20", "SMA50", "SMA200",
+                        "EMA20", "EMA50", "price_52_week_high", "price_52_week_low", "Perf.3M", "Perf.6M", "change"],
             "sort": {"sortBy": "market_cap_basic", "sortOrder": "desc"},
             "range": [0, 6000]})
 
@@ -320,7 +321,10 @@ class MockFetcher(LiveFetcher):
             c = rnd_.uniform(10, 500)
             out.append({"name": f"S{i:03d}", "industry": inds[i % len(inds)], "sector": "x", "close": c,
                         "SMA20": c * rnd_.uniform(0.9, 1.1), "SMA50": c * rnd_.uniform(0.88, 1.12),
-                        "SMA200": c * rnd_.uniform(0.8, 1.2)})
+                        "SMA200": c * rnd_.uniform(0.8, 1.2), "EMA20": c * rnd_.uniform(0.9, 1.1),
+                        "EMA50": c * rnd_.uniform(0.88, 1.12), "price_52_week_high": c * rnd_.uniform(1.0, 1.8),
+                        "price_52_week_low": c * rnd_.uniform(0.5, 1.0), "Perf.3M": rnd_.uniform(-40, 60),
+                        "Perf.6M": rnd_.uniform(-50, 90), "change": rnd_.gauss(0.2, 2.5)})
         return out
 
     def tv_sp500(self):
@@ -757,17 +761,73 @@ def resolve_members(groups: dict, universe: dict, sp500: set, holdings: dict) ->
     return out
 
 
+MARKET_KEEP_DAYS = 120
+
+
+def market_breadth(rows: list[dict], sp500: set, out: dict) -> None:
+    """Market-wide breadth from the TradingView universe (US stocks > $300M), stored in out['market'].
+
+    leaders  = RS top 20% (0.4·Perf 3M + 0.6·Perf 6M, percentile in the universe), close > EMA20 > EMA50,
+               within 25% of the 52-week high  (a "leader scan")
+    laggards = RS bottom 20%, close < EMA20 < EMA50, within 25% of the 52-week low (mirror image)
+    up4/down4 = stocks up / down at least 4% today (momentum breadth)
+    """
+    num = lambda v: isinstance(v, (int, float))  # noqa: E731
+    pool = [r for r in rows if num(r.get("close")) and num(r.get("Perf.3M")) and num(r.get("Perf.6M"))]
+    if len(pool) < 200:
+        return
+    score = sorted((0.4 * r["Perf.3M"] + 0.6 * r["Perf.6M"], i) for i, r in enumerate(pool))
+    pct = {i: k / (len(score) - 1) for k, (_, i) in enumerate(score)}
+    lead = lag = 0
+    lead_names = []
+    for i, r in enumerate(pool):
+        c, e20, e50, hi, lo = r["close"], r.get("EMA20"), r.get("EMA50"), r.get("price_52_week_high"), r.get("price_52_week_low")
+        if not (num(e20) and num(e50)):
+            continue
+        if pct[i] >= 0.8 and c > e20 > e50 and num(hi) and hi > 0 and c >= 0.75 * hi:
+            lead += 1
+            lead_names.append((pct[i], r["name"], r.get("sector") or ""))
+        elif pct[i] <= 0.2 and c < e20 < e50 and num(lo) and lo > 0 and c <= 1.25 * lo:
+            lag += 1
+    chg = [r["change"] for r in rows if num(r.get("change"))]
+
+    def share(sel):
+        o = {"n": len(sel)}
+        for k, ma in (("ma20", "SMA20"), ("ma50", "SMA50"), ("ma200", "SMA200")):
+            f = [above(r.get("close"), r.get(ma)) for r in sel]
+            f = [x for x in f if x is not None]
+            o[k] = rnd(100.0 * sum(f) / len(f), 1) if f else None
+        return o
+    sectors = {}
+    for _, n, sec in lead_names:
+        sectors[sec] = sectors.get(sec, 0) + 1
+    out["market"] = {
+        "universe": len(pool), "leaders": lead, "laggards": lag,
+        "up4": sum(1 for x in chg if x >= 4), "down4": sum(1 for x in chg if x <= -4),
+        "adv": sum(1 for x in chg if x > 0), "dec": sum(1 for x in chg if x < 0),
+        "sp500": share([r for r in rows if r.get("name") in sp500]), "all": share(rows),
+        "leaderSectors": dict(sorted(sectors.items(), key=lambda kv: -kv[1])),
+        "topLeaders": [n for _, n, _ in sorted(lead_names, reverse=True)[:40]],
+    }
+    log(f"market breadth: {out['market']['leaders']} leaders / {out['market']['laggards']} laggards of {len(pool)}")
+
+
 def compute_breadth(fetcher, groups: dict, result: dict, today: str, now: datetime, safe) -> dict:
     """Attach x['breadth'] to every ETF row; return the updated breadth history."""
     t0 = time.time()
     meta = {"source": "TradingView scanner (MA20/50/200) · holdings SPDR (SSGA) · proxy theo ngành",
             "holdings": 0, "industry": 0, "none": 0}
+    result_meta = {}
     try:
         uni_rows = fetcher.tv_universe()
         sp500 = fetcher.tv_sp500()
     except Exception as ex:  # noqa: BLE001
         ERRORS.append(f"breadth universe: {ex}")
         return {"meta": meta, "history": {}}
+    try:
+        market_breadth(uni_rows, sp500, result_meta)
+    except Exception as ex:  # noqa: BLE001  market gauge is optional
+        ERRORS.append(f"market breadth: {ex}")
     universe = {}
     for r in uni_rows:
         universe[r["name"]] = {"industry": r.get("industry") or "", "sector": r.get("sector") or "",
@@ -827,7 +887,13 @@ def compute_breadth(fetcher, groups: dict, result: dict, today: str, now: dateti
                 b[k] = rnd(b["ma50"] - ago, 1) if isinstance(ago, (int, float)) else None
     meta["sessions"] = len(dates)
     log(f"breadth done in {time.time() - t0:.1f}s {meta}")
-    return {"meta": meta, "history": hist}
+    mkt = result_meta.get("market")
+    mhist = {d: dict(v) for d, v in (prev.get("marketBreadthHistory") or {}).items()}
+    if mkt:
+        mhist[today] = {k: mkt[k] for k in ("leaders", "laggards", "up4", "down4")} | {
+            "ma20": mkt["sp500"]["ma20"], "ma50": mkt["sp500"]["ma50"], "ma200": mkt["sp500"]["ma200"]}
+    mdates = sorted(mhist)[-MARKET_KEEP_DAYS:]
+    return {"meta": meta, "history": hist, "market": mkt, "marketHistory": {d: mhist[d] for d in mdates}}
 
 
 def seed_breadth(fetcher, members: dict, today: str, t0: float, safe) -> dict:
@@ -1101,6 +1167,8 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
         "subDailyRotations": rot.get("sub", []),
         "breadthMeta": breadth["meta"],
         "breadthHistory": breadth["history"],
+        "marketBreadth": breadth.get("market"),
+        "marketBreadthHistory": breadth.get("marketHistory") or {},
         "errors": ERRORS[:50],
     }
 
