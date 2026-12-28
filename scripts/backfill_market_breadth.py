@@ -74,8 +74,13 @@ def main() -> int:
     close = pd.DataFrame(C).sort_index()
     close.index = pd.to_datetime(close.index).tz_localize(None).normalize()
     close = close[~close.index.duplicated()]
-    high = pd.DataFrame(H).reindex(close.index); low = pd.DataFrame(L).reindex(close.index)
-    high.index = low.index = close.index
+    high = pd.DataFrame(H); low = pd.DataFrame(L)
+    for f in (high, low):
+        f.index = pd.to_datetime(f.index).tz_localize(None).normalize()
+    high = high[~high.index.duplicated()].reindex(close.index); low = low[~low.index.duplicated()].reindex(close.index)
+    real = close.notna().sum(axis=1)
+    close = close[real >= 0.5 * close.shape[1]]          # drop holidays / stray rows (e.g. 25/12 from a few tickers)
+    high, low = high.reindex(close.index), low.reindex(close.index)
     close = close.ffill(limit=3)
     e20 = close.ewm(span=20, adjust=False, min_periods=20).mean()
     e50 = close.ewm(span=50, adjust=False, min_periods=50).mean()
