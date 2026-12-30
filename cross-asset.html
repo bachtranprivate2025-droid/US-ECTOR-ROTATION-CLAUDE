@@ -333,6 +333,7 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
     <div class="ph">
       <div><h2>Bản đồ mã mạnh nhất trong nhóm mạnh nhất</h2><div class="sub" id="lmSub">—</div></div>
       <div class="segs">
+        <div class="seg" id="lmUnit" title="Trong cột: các ETF của nhóm, hoặc cổ phiếu đại diện"><button data-lmunit="etf">ETF</button><button data-lmunit="stock">Cổ phiếu đại diện</button></div>
         <div class="seg" id="lmTop"><button data-lmtop="12">Top 12 nhóm</button><button data-lmtop="99">Tất cả nhóm</button></div>
         <div class="seg" id="lmMode"><button data-lmmode="multi">RS đa khung</button><button data-lmmode="rs">RS nhanh 1D</button><button data-lmmode="perf">Biến động giá</button></div>
         <button class="btn" id="lmFs" title="Toàn màn hình (Esc để thoát)">⛶</button>
@@ -732,7 +733,7 @@ function renderAll() {
   renderHeader(); renderTabs(); renderCards(); renderLM(); renderGroups(); renderRot(); renderChart(); renderTable(); renderFoot();
 }
 // ---------- leader map: strongest stocks in the strongest groups
-const LM = { top: +store.get("xa.lmtop", "12") || 12, mode: store.get("xa.lmmode", "rs") };
+const LM = { top: +store.get("xa.lmtop", "12") || 12, mode: store.get("xa.lmmode", "rs"), unit: store.get("xa.lmunit", "etf") };
 const GROUP_COLORS = { "Vàng": "#8a6a10", "Bạc": "#5f6670", "Bạch kim · Palladium": "#5d5a7a", "Kim loại cơ bản": "#8a4a2a",
   "Dầu thô": "#5a3a1f", "Khí đốt": "#2f5f8a", "Nông sản": "#3f6f2f", "Rổ hàng hoá": "#6f4f3a",
   "Bitcoin": "#8a5a10", "Ethereum": "#4f4f8a", "Solana": "#5a3f8a", "XRP": "#2f4f6a", "Cổ phiếu crypto": "#6a4a1a" };
@@ -751,6 +752,8 @@ function stockPerp(r) {
 function renderLM() {
   document.querySelectorAll("#lmTop button").forEach((b) => b.classList.toggle("on", +b.dataset.lmtop === LM.top));
   document.querySelectorAll("#lmMode button").forEach((b) => b.classList.toggle("on", b.dataset.lmmode === LM.mode));
+  document.querySelectorAll("#lmUnit button").forEach((b) => b.classList.toggle("on", b.dataset.lmunit === LM.unit));
+  if (LM.unit === "etf") return renderLMEtf();
   const map = $("lmMap"), pv = preView(), m = LM.mode;
   const lp = (r) => (pv && r.pre && isNum(r.pre.perf) ? r.pre.perf : r.perfD);
   const lrt = (r) => (pv && r.pre && isNum(r.pre.rating) ? r.pre.rating : r.rating);
@@ -786,6 +789,37 @@ function renderLM() {
     + (m === "perf" ? "Biến động giá: xếp theo % tăng giá hôm nay (tối đa 5 mã). " : m === "multi" ? "RS đa khung: thứ hạng 1–99 của điểm 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M so với SPY; ô mờ = dưới 60. " : "RS nhanh 1D: thứ hạng 1–99 của RS ngày (perf − SPY) trong rổ cổ phiếu của trang này; lấy mã RS ≥ 60, ít nhất 1 mã. ")
     + `<span class="by inl">BYBIT</span> = có Stock Perp trên Bybit (mã ghi dưới ô); "perp" dưới tên nhóm = perp của tài sản gốc (vàng, dầu, BTC…). Bấm ô để mở TradingView.`;
 }
+// ETF version: each column = the group's ETFs (VNM, VNAM… for Việt Nam), RS Rating ranked across all ETFs on the page
+function renderLMEtf() {
+  const map = $("lmMap"), pv = preView(), m = LM.mode;
+  const items = S.data.items || [];
+  const rate = (vals) => { const ok = vals.filter((v) => isNum(v.v)).sort((a, b) => a.v - b.v); const out = new Map(); ok.forEach((v, i) => out.set(v.t, ok.length > 1 ? Math.round(1 + 98 * i / (ok.length - 1)) : 50)); return out; };
+  const rsRate = rate(items.map((x) => ({ t: x.ticker, v: dayVal(x).rs }))), scRate = rate(items.map((x) => ({ t: x.ticker, v: x.score })));
+  const rt = (x) => (m === "multi" ? scRate.get(x.ticker) : rsRate.get(x.ticker));
+  const byNum = (f) => (a, b) => (isNum(f(b)) ? f(b) : -1e9) - (isNum(f(a)) ? f(a) : -1e9);
+  let gs = groupsAll().filter((g) => S.tab === "all" || g.cls === S.tab);
+  gs = gs.slice().sort((a, b) => (isNum(b.score) ? b.score : -1e9) - (isNum(a.score) ? a.score : -1e9)).slice(0, LM.top);
+  const cols = gs.map((g) => ({ g, L: items.filter((x) => x.cls === g.cls && x.group === g.name) })).filter((c) => c.L.length);
+  if (!cols.length) { map.innerHTML = `<div class="lempty">Chưa có dữ liệu.</div>`; return; }
+  map.style.setProperty("--n", cols.length);
+  map.innerHTML = cols.map(({ g, L }) => {
+    const st = L.slice().sort(m === "perf" ? byNum((x) => dayVal(x).perf) : byNum(rt)).slice(0, 5);
+    const base = lmColor(g);
+    const head = `<div class="lhead ${cls(g.score)}">#${g.rank ?? "—"} · ${fn(g.score)}<small>${g.strength ? g.strength + "/5 · " : ""}${esc(g.rotation || "")}</small></div>`;
+    const blocks = st.map((x, i) => {
+      const dv = dayVal(x), ep = etfPerp(x), up = underPerp(x), weak = !(rt(x) >= 60) && m !== "perf";
+      return `<a class="lb${weak && m === "multi" ? " weak" : ""}" style="background:${shade(base, i * 0.09)}" href="${tvLink(x.ticker)}" target="_blank" rel="noopener" title="${esc(x.ticker)} · ${esc(x.name)} · 1W ${fp(x.perfW, 1)} · 1M ${fp(x.perfM, 1)} · 3M ${fp(x.perf3M, 1)} · ${esc(x.trend || "")}${ep ? " · Bybit " + esc(ep) + ".P" : ""}">`
+        + `${ep ? `<span class="by">BYBIT</span>` : ""}<b>${esc(x.ticker)}</b><span class="lp ${cls(dv.perf)}">${fp(dv.perf, 1)}${dv.pre ? " ᴾ" : ""}</span>`
+        + `<span class="lr">RS ${isNum(rt(x)) ? rt(x) : "–"} · ${m === "multi" ? fn(x.score) : fp(dv.rs, 1)}</span>`
+        + (ep ? `<span class="lr bt">${esc(ep)}.P</span>` : up ? `<span class="lr">↳ ${esc(up)}.P</span>` : "") + `</a>`;
+    }).join("");
+    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${esc(g.name)}</b>${classOf(g.cls).icon} ${L.length} ETF</div></div>`;
+  }).join("");
+  $("lmSub").textContent = `${S.tab === "all" ? "Tất cả lớp tài sản" : classOf(S.tab).label} · ${cols.length} nhóm · trái → phải: mạnh → yếu (điểm nhóm như bảng "Sức mạnh theo nhóm") · trong cột: các ETF của nhóm, ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên${pv ? " · giá pre-market (ᴾ)" : ""}`;
+  $("lmNote").innerHTML = (m === "perf" ? "Biến động giá: xếp theo % tăng giá hôm nay. " : m === "multi" ? "RS đa khung: thứ hạng 1–99 của điểm 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M so với SPY trên toàn bộ ETF của trang; ô mờ = dưới 60. " : "RS nhanh 1D: thứ hạng 1–99 của RS ngày (perf − SPY) trên toàn bộ ETF của trang. ")
+    + `<span class="by inl">BYBIT</span> = ETF có perp trên Bybit (mã ghi dưới ô); "↳ XAUUSDT.P" = perp của tài sản ETF nắm giữ (vàng, dầu, BTC…). Bấm ô để mở TradingView.`;
+}
+$("lmUnit").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.unit = b.dataset.lmunit; store.set("xa.lmunit", LM.unit); renderLM(); });
 $("lmTop").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.top = +b.dataset.lmtop; store.set("xa.lmtop", LM.top); renderLM(); });
 $("lmMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.mode = b.dataset.lmmode; store.set("xa.lmmode", LM.mode); renderLM(); });
 $("lmFs").addEventListener("click", () => $("lmPanel").classList.toggle("pfs"));
