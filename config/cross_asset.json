@@ -51,6 +51,14 @@
           ],
           "related": [
             "GDXUSDT"
+          ],
+          "stocks": [
+            "NEM",
+            "AEM",
+            "KGC",
+            "WPM",
+            "FNV",
+            "GFI"
           ]
         },
         {
@@ -70,6 +78,13 @@
               "name": "abrdn Physical Silver",
               "perp": "XAGUSDT"
             }
+          ],
+          "stocks": [
+            "PAAS",
+            "AG",
+            "HL",
+            "CDE",
+            "EXK"
           ]
         },
         {
@@ -85,6 +100,10 @@
               "ticker": "PALL",
               "name": "abrdn Physical Palladium"
             }
+          ],
+          "stocks": [
+            "SBSW",
+            "PLG"
           ]
         },
         {
@@ -100,6 +119,13 @@
               "ticker": "DBB",
               "name": "Invesco DB Base Metals"
             }
+          ],
+          "stocks": [
+            "FCX",
+            "SCCO",
+            "TECK",
+            "HBM",
+            "AA"
           ]
         },
         {
@@ -123,6 +149,13 @@
           ],
           "related": [
             "XLEUSDT"
+          ],
+          "stocks": [
+            "XOM",
+            "CVX",
+            "COP",
+            "OXY",
+            "EOG"
           ]
         },
         {
@@ -138,6 +171,13 @@
               "ticker": "UNL",
               "name": "US 12 Month Natural Gas"
             }
+          ],
+          "stocks": [
+            "EQT",
+            "EXE",
+            "AR",
+            "RRC",
+            "LNG"
           ]
         },
         {
@@ -157,6 +197,14 @@
               "ticker": "WEAT",
               "name": "Teucrium Wheat"
             }
+          ],
+          "stocks": [
+            "ADM",
+            "BG",
+            "CTVA",
+            "NTR",
+            "MOS",
+            "DE"
           ]
         },
         {
@@ -176,6 +224,11 @@
           "related": [
             "CLUSDT",
             "XAUUSDT"
+          ],
+          "stocks": [
+            "BHP",
+            "RIO",
+            "VALE"
           ]
         }
       ]
@@ -208,6 +261,12 @@
               "name": "Grayscale Bitcoin Trust",
               "perp": "BTCUSDT"
             }
+          ],
+          "stocks": [
+            "MSTR",
+            "COIN",
+            "HOOD",
+            "MARA"
           ]
         },
         {
@@ -227,6 +286,12 @@
               "name": "Fidelity Ethereum Fund",
               "perp": "ETHUSDT"
             }
+          ],
+          "stocks": [
+            "BMNR",
+            "SBET",
+            "BTBT",
+            "COIN"
           ]
         },
         {
@@ -246,6 +311,12 @@
               "name": "Grayscale Solana Staking",
               "perp": "SOLUSDT"
             }
+          ],
+          "stocks": [
+            "UPXI",
+            "DFDV",
+            "HSDT",
+            "FWDI"
           ]
         },
         {
@@ -275,6 +346,11 @@
               "name": "Grayscale XRP Trust",
               "perp": "XRPUSDT"
             }
+          ],
+          "stocks": [
+            "COIN",
+            "HOOD",
+            "GLXY"
           ]
         },
         {
@@ -290,6 +366,14 @@
               "ticker": "BLOK",
               "name": "Amplify Blockchain Technology"
             }
+          ],
+          "stocks": [
+            "IREN",
+            "CIFR",
+            "CLSK",
+            "RIOT",
+            "WULF",
+            "CORZ"
           ]
         }
       ]
@@ -312,6 +396,14 @@
               "ticker": "VEA",
               "name": "Vanguard FTSE Developed"
             }
+          ],
+          "stocks": [
+            "ASML",
+            "SAP",
+            "NVO",
+            "TM",
+            "SHEL",
+            "AZN"
           ]
         },
         {
@@ -327,6 +419,13 @@
               "ticker": "VWO",
               "name": "Vanguard FTSE Emerging Markets"
             }
+          ],
+          "stocks": [
+            "TSM",
+            "BABA",
+            "PDD",
+            "INFY",
+            "VALE"
           ]
         },
         {
@@ -350,6 +449,14 @@
               "ticker": "EWU",
               "name": "iShares MSCI United Kingdom"
             }
+          ],
+          "stocks": [
+            "ASML",
+            "SAP",
+            "NVS",
+            "AZN",
+            "HSBC",
+            "SHEL"
           ]
         },
         {
@@ -366,6 +473,13 @@
               "ticker": "DXJ",
               "name": "WisdomTree Japan Hedged (JPY hedge)"
             }
+          ],
+          "stocks": [
+            "TM",
+            "SONY",
+            "MUFG",
+            "SMFG",
+            "HMC"
           ]
         },
         {
@@ -385,6 +499,14 @@
               "ticker": "KWEB",
               "name": "KraneShares China Internet"
             }
+          ],
+          "stocks": [
+            "BABA",
+            "PDD",
+            "JD",
+            "BIDU",
+            "TCOM",
+            "NIO"
           ]
         },
         {
@@ -400,6 +522,13 @@
               "ticker": "EPI",
               "name": "WisdomTree India Earnings"
             }
+          ],
+          "stocks": [
+            "INFY",
+            "HDB",
+            "IBN",
+            "WIT",
+            "RDY"
           ]
         },
         {
@@ -417,6 +546,14 @@
               "name": "iShares MSCI Taiwan",
               "bybit": "EWTUSDT"
             }
+          ],
+          "stocks": [
+            "TSM",
+            "UMC",
+            "ASX",
+            "KB",
+            "SHG",
+            "CPNG"
           ]
         },
         {
@@ -437,6 +574,13 @@
               "ticker": "ILF",
               "name": "iShares Latin America 40"
             }
+          ],
+          "stocks": [
+            "NU",
+            "MELI",
+            "PBR",
+            "ITUB",
+            "AMX"
           ]
         },
         {
@@ -452,6 +596,14 @@
               "ticker": "EWA",
               "name": "iShares MSCI Australia"
             }
+          ],
+          "stocks": [
+            "SHOP",
+            "RY",
+            "TD",
+            "ENB",
+            "CNQ",
+            "BHP"
           ]
         },
         {
@@ -467,11 +619,15 @@
               "ticker": "VNAM",
               "name": "Global X MSCI Vietnam"
             }
+          ],
+          "stocks": [
+            "VFS"
           ]
         }
       ]
     }
   ],
   "bybitAsOf": "2026-12-09",
-  "bybitNote": "Bybit không có perp khí đốt, đồng, bạch kim/palladium, nông sản (kiểm 09/12/2026)"
+  "bybitNote": "Bybit không có perp khí đốt, đồng, bạch kim/palladium, nông sản (kiểm 09/12/2026)",
+  "stocksNote": "Cổ phiếu / ADR niêm yết Mỹ đại diện cho từng nhóm (do mình chọn, không phải holdings của ETF)"
 }

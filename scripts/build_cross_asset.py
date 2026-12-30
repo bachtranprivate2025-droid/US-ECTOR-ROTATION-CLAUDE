@@ -20,7 +20,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_data import (  # noqa: E402
     NY, ROOT, PRE_COVERAGE, LiveFetcher, MockFetcher, align, ddmm, flow_block, log, pct,
-    pre_quote, rank_group, rnd, rotation_label, rotation_pick, session_state, strength_from_rank,
+    pre_quote, rank_group, rnd, rotation_label, rotation_pick, session_state, set_rating, stock_metrics,
+    strength_from_rank, yahoo_sym,
 )
 
 ERR: list[str] = []
@@ -223,6 +224,39 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
     for i, g in enumerate(groups_all, 1):
         g["rank"], g["strength"] = i, strength_from_rank(i, len(groups_all))
 
+    # representative stocks per group (leader map): metrics vs SPY, RS Rating = percentile of 1-day RS
+    stock_t = sorted({t for cl in cfg["classes"] for g in cl["groups"] for t in g.get("stocks", [])})
+    with ThreadPoolExecutor(8) as pool:
+        s_daily = dict(zip(stock_t, pool.map(lambda t: safe(fetcher.daily, yahoo_sym(t), "1y"), stock_t)))
+    if now.hour * 60 + now.minute < 570:
+        today_ = now.date().isoformat()
+        s_daily = {k: ([b for b in v if b["date"] < today_] if v else v) for k, v in s_daily.items()}
+    snap = {}
+    try:
+        snap = json.loads((ROOT / "config" / "universe.json").read_text("utf-8")).get("bybitSnapshot", {}).get("stock", {})
+    except Exception:  # noqa: BLE001
+        pass
+
+    def stock_perp(t):
+        if bybit_ok:
+            b = t.replace(".", "")
+            hit = next((x for x in (b + "USDT", b + "STOCKUSDT", b + "XUSDT") if x in live), None)
+            return hit + ".P" if hit else None
+        return snap[t] + ".P" if t in snap else None
+    smet = {}
+    for t, bars in s_daily.items():
+        m = stock_metrics(bars, spy) if bars else None
+        if m and m.get("rsD") is not None:
+            m["bybit"] = stock_perp(t)
+            smet[t] = m
+    set_rating(list(smet.values()), "rsD", "rating")
+    for c in classes_out:
+        cfg_g = {g["name"]: g for cl in cfg["classes"] if cl["key"] == c["key"] for g in cl["groups"]}
+        for g in c["groups"]:
+            lst = [dict(t=t, **{k: v for k, v in smet[t].items() if not k.startswith("_")})
+                   for t in cfg_g.get(g["name"], {}).get("stocks", []) if t in smet]
+            g["leaders"] = sorted(lst, key=lambda r: r["rating"], reverse=True)
+
     # daily rotation pick per class (same thresholds as the sector dashboard)
     def rot_hist(mine, sessions=10):
         if len(mine) < 2:
@@ -265,6 +299,17 @@ def build(fetcher: LiveFetcher, now: datetime) -> dict:
             x["pre"] = pre_quote(intr.get(x["ticker"]) or [], x["_daily"][-1]["c"], now, spy_bars, spy_prev)
         pre_block["coverage"] = sum(1 for x in items if x["pre"]["rs"] is not None)
         pre_block["fresh"] = sum(1 for x in items if x["pre"]["status"] == "live")
+        with ThreadPoolExecutor(8) as pool:
+            s_intr = dict(zip(list(smet), pool.map(lambda t: safe(fetcher.intraday, yahoo_sym(t)), list(smet))))
+        pres = []
+        for c in classes_out:
+            for g in c["groups"]:
+                for r in g.get("leaders", []):
+                    q = pre_quote(s_intr.get(r["t"]) or [], smet[r["t"]]["_close"], now, None, None)
+                    rs = rnd(q["perf"] - bq["perf"]) if q["perf"] is not None and bq["perf"] is not None else None
+                    r["pre"] = {"perf": q["perf"], "rs": rs, "status": q["status"]}
+                    pres.append(r["pre"])
+        set_rating([p for p in pres if p["rs"] is not None], "rs", "rating")
         for c in classes_out:
             mine = [x for x in items if x["cls"] == c["key"] and x["pre"]["rs"] is not None]
             pick = rotation_pick({x["ticker"]: x["pre"]["perf"] for x in mine})

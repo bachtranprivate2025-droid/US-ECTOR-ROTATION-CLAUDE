@@ -126,6 +126,12 @@ html[data-theme="light"] .ldr b,html[data-theme="light"] .ldr-hl{color:#9a6b00}
 .lname{text-align:center;margin-top:7px;font-size:11.5px;color:var(--muted);line-height:1.3}
 .lname b{display:block;color:var(--accent);font-family:var(--mono);font-size:12.5px}
 .lempty{color:var(--dim);font-size:11px;text-align:center;padding:10px 0}
+.lhead small{display:block;color:var(--dim);font-family:inherit;font-weight:500;font-size:10px}
+.lhead.pos{color:var(--green)} .lhead.neg{color:var(--red)}
+a.lb{text-decoration:none}
+.lb .lr.bt{color:#ffd78a;font-weight:700}
+.lname .ep{display:block;margin-top:2px;font-family:var(--mono);font-size:10px;color:#f7a600}
+.by.inl{position:static;display:inline-block;vertical-align:1px;font-size:8.5px;font-weight:800;padding:0 3px;border-radius:2px;background:#f7a600;color:#111;font-family:var(--mono)}
 
 /* light theme */
 html[data-theme="light"]{
@@ -322,6 +328,19 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
   </section>
 
   <section class="cards" id="cards"><div class="card"><div class="lbl">Đang tải…</div><div class="val">—</div></div></section>
+
+  <section class="panel" id="lmPanel">
+    <div class="ph">
+      <div><h2>Bản đồ mã mạnh nhất trong nhóm mạnh nhất</h2><div class="sub" id="lmSub">—</div></div>
+      <div class="segs">
+        <div class="seg" id="lmTop"><button data-lmtop="12">Top 12 nhóm</button><button data-lmtop="99">Tất cả nhóm</button></div>
+        <div class="seg" id="lmMode"><button data-lmmode="multi">RS đa khung</button><button data-lmmode="rs">RS nhanh 1D</button><button data-lmmode="perf">Biến động giá</button></div>
+        <button class="btn" id="lmFs" title="Toàn màn hình (Esc để thoát)">⛶</button>
+      </div>
+    </div>
+    <div class="lmapwrap"><div class="lmap" id="lmMap"></div></div>
+    <div class="rule" id="lmNote" style="color:var(--dim);font-size:11.5px;margin-top:10px;line-height:1.5"></div>
+  </section>
 
 
   <section class="panel">
@@ -710,8 +729,68 @@ function renderFoot() {
 }
 function renderAll() {
   if (!S.data) return;
-  renderHeader(); renderTabs(); renderCards(); renderGroups(); renderRot(); renderChart(); renderTable(); renderFoot();
+  renderHeader(); renderTabs(); renderCards(); renderLM(); renderGroups(); renderRot(); renderChart(); renderTable(); renderFoot();
 }
+// ---------- leader map: strongest stocks in the strongest groups
+const LM = { top: +store.get("xa.lmtop", "12") || 12, mode: store.get("xa.lmmode", "rs") };
+const GROUP_COLORS = { "Vàng": "#8a6a10", "Bạc": "#5f6670", "Bạch kim · Palladium": "#5d5a7a", "Kim loại cơ bản": "#8a4a2a",
+  "Dầu thô": "#5a3a1f", "Khí đốt": "#2f5f8a", "Nông sản": "#3f6f2f", "Rổ hàng hoá": "#6f4f3a",
+  "Bitcoin": "#8a5a10", "Ethereum": "#4f4f8a", "Solana": "#5a3f8a", "XRP": "#2f4f6a", "Cổ phiếu crypto": "#6a4a1a" };
+const CLASS_COLORS = { commodity: "#6f4f3a", crypto: "#6a4a1a", world: "#1f4f8a" };
+const WORLD_COLORS = ["#1f4f8a", "#2b6f5e", "#7a2f4f", "#5a3f8a", "#7a3a1f", "#2f6f8a", "#6f6f1f", "#3f6f2f", "#4f5a66", "#8a5a1f"];
+function lmColor(g) {
+  if (GROUP_COLORS[g.name]) return GROUP_COLORS[g.name];
+  if (g.cls === "world") { const i = (S.data.classes.find((c) => c.key === "world") || { groups: [] }).groups.findIndex((x) => x.name === g.name); return WORLD_COLORS[(i < 0 ? 0 : i) % WORLD_COLORS.length]; }
+  return CLASS_COLORS[g.cls] || "#444";
+}
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+function stockPerp(r) {
+  if (S.bybit) { const b = String(r.t).replace(".", ""); const s = [b + "USDT", b + "STOCKUSDT", b + "XUSDT"].find((x) => S.bybit.has(x)); return s ? s + ".P" : null; }
+  return r.bybit || null;
+}
+function renderLM() {
+  document.querySelectorAll("#lmTop button").forEach((b) => b.classList.toggle("on", +b.dataset.lmtop === LM.top));
+  document.querySelectorAll("#lmMode button").forEach((b) => b.classList.toggle("on", b.dataset.lmmode === LM.mode));
+  const map = $("lmMap"), pv = preView(), m = LM.mode;
+  const lp = (r) => (pv && r.pre && isNum(r.pre.perf) ? r.pre.perf : r.perfD);
+  const lrt = (r) => (pv && r.pre && isNum(r.pre.rating) ? r.pre.rating : r.rating);
+  const lrs = (r) => (pv && r.pre && isNum(r.pre.rs) ? r.pre.rs : r.rsD);
+  const byNum = (f) => (a, b) => (isNum(f(b)) ? f(b) : -1e9) - (isNum(f(a)) ? f(a) : -1e9);
+  let gs = groupsAll().filter((g) => (S.tab === "all" || g.cls === S.tab) && (g.leaders || []).length);
+  const pool = gs.flatMap((g) => g.leaders).filter((r) => isNum(r.score)).sort((a, b) => a.score - b.score);
+  const uniq = [...new Map(pool.map((r) => [r.t, r])).values()].sort((a, b) => a.score - b.score);
+  const mRate = new Map(uniq.map((r, i) => [r.t, uniq.length > 1 ? Math.round(1 + 98 * i / (uniq.length - 1)) : 50]));
+  const rt = (r) => (m === "multi" ? mRate.get(r.t) : lrt(r));
+  gs = gs.slice().sort((a, b) => (isNum(b.score) ? b.score : -1e9) - (isNum(a.score) ? a.score : -1e9)).slice(0, LM.top);
+  if (!gs.length) { map.innerHTML = `<div class="lempty">Chưa có dữ liệu cổ phiếu cho các nhóm này — sẽ có sau lần build kế tiếp.</div>`; $("lmNote").innerHTML = ""; return; }
+  map.style.setProperty("--n", gs.length);
+  map.innerHTML = gs.map((g) => {
+    const L = g.leaders.slice();
+    let st;
+    if (m === "perf") st = L.sort(byNum(lp)).slice(0, 5);
+    else if (m === "multi") st = L.sort(byNum(rt)).slice(0, 5);
+    else { const all = L.sort(byNum(lrt)); st = all.filter((r) => lrt(r) >= 60).slice(0, 5); if (!st.length) st = all.slice(0, 1); }
+    const base = lmColor(g), gv = pv ? null : g.perfD;
+    const head = `<div class="lhead ${cls(g.score)}">#${g.rank ?? "—"} · ${fn(g.score)}<small>${g.strength ? g.strength + "/5 · " : ""}nhóm hôm nay ${fp(gv)}</small></div>`;
+    const blocks = st.map((r, i) => {
+      const val = lp(r), by = stockPerp(r), weak = m === "multi" && !(rt(r) >= 60);
+      return `<a class="lb${weak ? " weak" : ""}" style="background:${shade(base, i * 0.075)}" href="${tvLink(r.t)}" target="_blank" rel="noopener" title="${esc(r.t)}${by ? " · Bybit " + esc(by) : " · không có perp Bybit"} · 1W ${fp(r.perfW, 1)} · 1M ${fp(r.perfM, 1)}${isNum(r.m12) ? " · 12T " + fp(r.m12, 0) : ""}">`
+        + `${by ? `<span class="by">BYBIT</span>` : ""}<b>${esc(r.t)}</b><span class="lp ${cls(val)}">${fp(val, 1)}</span>`
+        + `<span class="lr">RS ${isNum(rt(r)) ? rt(r) : "–"} · ${m === "multi" ? fn(r.score) : fp(lrs(r), 1)}</span>${by ? `<span class="lr bt">${esc(by)}</span>` : ""}</a>`;
+    }).join("");
+    const und = groupPerps(g).list;
+    return `<div class="lcol">${head}${blocks}<div class="lname"><b>${esc(g.name)}</b>${classOf(g.cls).icon} ${esc(g.tickers.slice(0, 3).join(" · "))}${und.length ? `<span class="ep">perp ${esc(und.slice(0, 2).join(" · "))}</span>` : ""}</div></div>`;
+  }).join("");
+  $("lmSub").textContent = `${S.tab === "all" ? "Tất cả lớp tài sản" : classOf(S.tab).label} · ${gs.length} nhóm · trái → phải: mạnh → yếu (điểm nhóm như bảng "Sức mạnh theo nhóm") · trong cột: ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên${pv ? " · giá pre-market" : ""}`;
+  $("lmNote").innerHTML = `Cổ phiếu / ADR niêm yết Mỹ đại diện cho từng nhóm (danh sách chọn sẵn, không phải holdings của ETF: ví dụ Vàng = mỏ vàng NEM, AEM…; Nhật = TM, SONY…). `
+    + (m === "perf" ? "Biến động giá: xếp theo % tăng giá hôm nay (tối đa 5 mã). " : m === "multi" ? "RS đa khung: thứ hạng 1–99 của điểm 0,15·RS ngày + 0,35·RS 1W + 0,5·RS 1M so với SPY; ô mờ = dưới 60. " : "RS nhanh 1D: thứ hạng 1–99 của RS ngày (perf − SPY) trong rổ cổ phiếu của trang này; lấy mã RS ≥ 60, ít nhất 1 mã. ")
+    + `<span class="by inl">BYBIT</span> = có Stock Perp trên Bybit (mã ghi dưới ô); "perp" dưới tên nhóm = perp của tài sản gốc (vàng, dầu, BTC…). Bấm ô để mở TradingView.`;
+}
+$("lmTop").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.top = +b.dataset.lmtop; store.set("xa.lmtop", LM.top); renderLM(); });
+$("lmMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.mode = b.dataset.lmmode; store.set("xa.lmmode", LM.mode); renderLM(); });
+$("lmFs").addEventListener("click", () => $("lmPanel").classList.toggle("pfs"));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("lmPanel").classList.remove("pfs"); });
+
 
 // ---------- data
 async function fetchJson(url, opts) {
