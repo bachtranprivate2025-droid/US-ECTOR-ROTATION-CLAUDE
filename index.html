@@ -653,6 +653,10 @@ function renderPick(series, cur, custom, colOf) {
     `<button class="act" data-a="all" title="Hiện tất cả ${series.length} mã">Tất cả</button>` +
     `<button class="act" data-a="none" title="Ẩn hết, rồi bật từng mã">Bỏ hết</button>` +
     `<button class="act${custom ? "" : " on"}" data-a="auto" title="Về chế độ trang: Top 5 + mã yếu nhất">Mặc định</button>` +
+    [["top", 3], ["top", 5], ["bot", 3], ["bot", 5]].map(([k, n]) => {
+      const want = (k === "top" ? all.slice(0, n) : all.slice(-n)).map((s) => s.t), on = !!custom && custom.length === n && want.every((t) => custom.includes(t));
+      return `<button class="act${on ? " on" : ""}" data-a="${k}${n}" title="${on ? "Bấm lần nữa để tắt (về Mặc định)" : `Chỉ hiện ${n} mã ${k === "top" ? "mạnh" : "yếu"} nhất`}">${k === "top" ? "Top" : "Bét"} ${n}</button>`;
+    }).join("") +
     all.map((s) => { const i = on.get(s.t), c = i != null ? colOf(i) : "";
       return `<button class="pk${i != null ? " on" : ""}" data-t="${s.t}" title="${i != null ? "Ẩn" : "Hiện"} ${s.t}"><i${c ? ` style="background:${c};border-color:${c}"` : ""}></i>${s.t} <span class="v ${cls(s.latest)}">${fp(s.latest)}</span></button>`; }).join("");
 }
@@ -1036,6 +1040,12 @@ $("pickbar").addEventListener("click", (e) => {
   if (a === "all") return setPick(chartSeries().slice().sort((x, y) => y.latest - x.latest).map((s) => s.t));
   if (a === "none") return setPick([]);
   if (a === "auto") { S.page = 0; return setPick(null); }
+  const mm = /^(top|bot)(\d)$/.exec(a || "");
+  if (mm) {   // toggle: on → only the N strongest / weakest; pressed again → back to default
+    if (b.classList.contains("on")) { S.page = 0; return setPick(null); }
+    const all = chartSeries().slice().sort((x, y) => y.latest - x.latest), n = +mm[2];
+    return setPick((mm[1] === "top" ? all.slice(0, n) : all.slice(-n)).map((s) => s.t));
+  }
 });
 $("pager").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
