@@ -314,6 +314,7 @@ footer ul{margin:6px 0 0 18px;padding:0}
     <div class="ph">
       <div><h2>Bản đồ mã mạnh nhất trong ngành mạnh nhất</h2><div class="sub" id="leadSub">Main sectors · trái → phải: ngành mạnh → yếu (theo hạng bảng) · trong cột: leader RS nhanh 1D ở trên cùng</div></div>
       <div class="segs">
+      <div class="seg" id="leadTop" title="Chỉ hiện 3 / 5 ngành mạnh nhất · bấm lần nữa để tắt"><button data-n="3">Top 3</button><button data-n="5">Top 5</button></div>
       <div class="seg" id="leadGroup"><button data-g="main">11 Sector</button><button data-g="sub12">Sub top 12</button><button data-g="sub">Sub tất cả</button></div>
       <div class="seg" id="leadMode"><button data-m="multi">RS đa khung</button><button data-m="rs">RS nhanh 1D</button><button data-m="perf">Biến động giá</button></div>
       </div>
@@ -394,7 +395,7 @@ const store = {
 const S = { data: null, mode: store.get("rot.mode", "auto"), tab: store.get("rot.tab", "main"),
             sortKey: null, sortDir: -1, page: 0,
             pick: (() => { try { const p = JSON.parse(store.get("rot.pick", "{}")); return { main: Array.isArray(p.main) ? p.main : null, sub: Array.isArray(p.sub) ? p.sub : null }; } catch (e) { return { main: null, sub: null }; } })(),
-            pickOpen: store.get("rot.pickOpen", "1") === "1", showIdx: (() => { try { return Object.assign({ SPY: true, NQ: true }, JSON.parse(store.get("rot.idx2", "{}"))); } catch (e) { return { SPY: true, NQ: true }; } })(), win: +store.get("rot.win", "15") || 15, winEnd: null, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), chart: null, loadedAt: null, error: null };
+            pickOpen: store.get("rot.pickOpen", "1") === "1", showIdx: (() => { try { return Object.assign({ SPY: true, NQ: true }, JSON.parse(store.get("rot.idx2", "{}"))); } catch (e) { return { SPY: true, NQ: true }; } })(), win: +store.get("rot.win", "15") || 15, winEnd: null, leadMode: store.get("rot.lead", "multi"), leadGroup: store.get("rot.leadg", "main"), leadTop: +store.get("rot.leadtop", "0") || 0, chart: null, loadedAt: null, error: null };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -877,6 +878,8 @@ function renderLeaders() {
     return { x, st, key: m === "perf" ? todayPerf(x, pre) : x.score };
   }).sort((a, b) => (isNum(b.key) ? b.key : -1e9) - (isNum(a.key) ? a.key : -1e9));
   if (g === "sub12") secs = secs.slice(0, SUB_TOP);
+  document.querySelectorAll("#leadTop button").forEach((b) => b.classList.toggle("on", +b.dataset.n === S.leadTop));
+  if (S.leadTop) secs = secs.slice(0, S.leadTop);
   if (!secs.length) { $("leadMap").innerHTML = `<div class="lempty">Chưa có dữ liệu leader — đợi lần cập nhật kế tiếp.</div>`; return; }
   $("leadMap").style.setProperty("--n", secs.length);
   $("leadMap").innerHTML = secs.map(({ x, st, key }) => {
@@ -1057,6 +1060,10 @@ $("tablecard").addEventListener("click", (e) => {
   const curKey = S.sortKey || "rank";
   if (curKey === k) S.sortDir = -S.sortDir; else { S.sortKey = k; S.sortDir = -1; }
   S.sortKey = k; renderTable();
+});
+$("leadTop").addEventListener("click", (e) => {   // toggle: Top 3 / Top 5 strongest sectors, same button again = off
+  const b = e.target.closest("button"); if (!b) return;
+  S.leadTop = S.leadTop === +b.dataset.n ? 0 : +b.dataset.n; store.set("rot.leadtop", String(S.leadTop)); renderLeaders();
 });
 $("leadGroup").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;

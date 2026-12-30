@@ -273,6 +273,7 @@ body.fs-lock{overflow:hidden}
     <div class="ph">
       <div><h2>Bản đồ mã mạnh nhất trong ngành mạnh nhất</h2><div class="sub" id="lmSub">—</div></div>
       <div class="segs">
+        <div class="seg" id="lmTop" title="Chỉ hiện 3 / 5 ngành mạnh nhất · bấm lần nữa để tắt"><button data-n="3">Top 3</button><button data-n="5">Top 5</button></div>
         <div class="seg" id="lmGroup"><button data-g="main">11 Sector</button><button data-g="sub12">Sub top 12</button><button data-g="sub">Sub tất cả</button></div>
         <div class="seg" id="lmMode"><button data-m="multi">RS đa khung</button><button data-m="rs">RS nhanh 1D</button><button data-m="perf">Biến động giá</button></div>
       </div>
@@ -812,7 +813,7 @@ const SUB_PARENT = { SMH: "XLK", SOXX: "XLK", DRAM: "XLK", IGV: "XLK", SKYY: "XL
   GDX: "XLB", GDXJ: "XLB", IBIT: "CRYPTO", ETHA: "CRYPTO", BSOL: "CRYPTO", WGMI: "CRYPTO", BLOK: "CRYPTO" };
 const LM_MIN = 60, LM_MAX = 5, LM_TOP = 12;
 const lmStore = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
-const LM = { g: lmStore.get("rot.lmg", "sub12"), m: lmStore.get("rot.lmm", "perf"), rot: null, err: null };
+const LM = { g: lmStore.get("rot.lmg", "sub12"), m: lmStore.get("rot.lmm", "perf"), top: +lmStore.get("rot.lmtop", "0") || 0, rot: null, err: null };
 const isNum = (x) => typeof x === "number" && isFinite(x);
 const fn1 = (x) => (isNum(x) ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(2).replace(".", ",") : "—");
 function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = (c) => Math.round(c + (255 - c) * k); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
@@ -885,6 +886,8 @@ function renderLM() {
     return { x, st, v: iv(t) };
   }).filter((s) => s.st.length).sort((a, b) => (isNum(b.v) ? b.v : -1e9) - (isNum(a.v) ? a.v : -1e9));
   if (g === "sub12") secs = secs.slice(0, LM_TOP);
+  document.querySelectorAll("#lmTop button").forEach((b) => b.classList.toggle("on", +b.dataset.n === LM.top));
+  if (LM.top) secs = secs.slice(0, LM.top);
   const stale = R.asOf !== doc.date;
   $("#lmSub").textContent = `${isSub ? (g === "sub12" ? `Sub-sector · top ${LM_TOP} nhóm` : `Sub-sector · ${secs.length} nhóm`) : "Main sectors"} · trái → phải: mạnh → yếu theo ${S.metric === "rs" ? "RS vs SPY" : "perf"} trong phiên lúc ${hhmm(k)} ET · trong cột: ${m === "perf" ? "% tăng giá" : m === "multi" ? "RS đa khung" : "RS nhanh 1D"} cao nhất ở trên`;
   if (!secs.length) { map.innerHTML = `<div class="lempty">Chưa có dữ liệu ngành ở thời điểm này.</div>`; return; }

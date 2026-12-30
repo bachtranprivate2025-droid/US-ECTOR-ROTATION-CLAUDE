@@ -334,7 +334,7 @@ html[data-theme="light"] .tr-rec{background:#e0edfc;color:#1f5fa8} html[data-the
       <div><h2>Bản đồ mã mạnh nhất trong nhóm mạnh nhất</h2><div class="sub" id="lmSub">—</div></div>
       <div class="segs">
         <div class="seg" id="lmUnit" title="Trong cột: các ETF của nhóm, hoặc cổ phiếu đại diện"><button data-lmunit="etf">ETF</button><button data-lmunit="stock">Cổ phiếu đại diện</button></div>
-        <div class="seg" id="lmTop"><button data-lmtop="12">Top 12 nhóm</button><button data-lmtop="99">Tất cả nhóm</button></div>
+        <div class="seg" id="lmTop"><button data-lmtop="3">Top 3</button><button data-lmtop="5">Top 5</button><button data-lmtop="12">Top 12 nhóm</button><button data-lmtop="99">Tất cả nhóm</button></div>
         <div class="seg" id="lmMode"><button data-lmmode="multi">RS đa khung</button><button data-lmmode="rs">RS nhanh 1D</button><button data-lmmode="perf">Biến động giá</button></div>
         <button class="btn" id="lmFs" title="Toàn màn hình (Esc để thoát)">⛶</button>
       </div>
@@ -820,7 +820,10 @@ function renderLMEtf() {
     + `<span class="by inl">BYBIT</span> = ETF có perp trên Bybit (mã ghi dưới ô); "↳ XAUUSDT.P" = perp của tài sản ETF nắm giữ (vàng, dầu, BTC…). Bấm ô để mở TradingView.`;
 }
 $("lmUnit").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.unit = b.dataset.lmunit; store.set("xa.lmunit", LM.unit); renderLM(); });
-$("lmTop").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.top = +b.dataset.lmtop; store.set("xa.lmtop", LM.top); renderLM(); });
+$("lmTop").addEventListener("click", (e) => {   // Top 3 / Top 5 toggle back to Top 12 when pressed again
+  const b = e.target.closest("button"); if (!b) return; const n = +b.dataset.lmtop;
+  LM.top = LM.top === n && n <= 5 ? 12 : n; store.set("xa.lmtop", LM.top); renderLM();
+});
 $("lmMode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; LM.mode = b.dataset.lmmode; store.set("xa.lmmode", LM.mode); renderLM(); });
 $("lmFs").addEventListener("click", () => $("lmPanel").classList.toggle("pfs"));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("lmPanel").classList.remove("pfs"); });
