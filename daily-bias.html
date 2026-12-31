@@ -313,7 +313,7 @@ function renderCal() {
   const c = S.b.calendar; let h = `<div class="ph"><h2>Tin Mỹ sắp ra</h2><small>giờ Việt Nam</small></div>`;
   if (c == null) h += `<div class="empty">Chưa lấy được lịch tin. <a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Mở ForexFactory</a></div>`;
   else if (!c.length) h += `<div class="empty">Không có tin mức vừa hoặc cao trong tuần này</div>`;
-  else h += `<div class="box" style="max-height:290px;overflow-y:auto"><table><tr><th>Giờ</th><th>Tin</th><th class="r">Dự báo</th><th class="r">Trước</th></tr>${c.map((e) => `<tr><td class="num" style="white-space:nowrap">${new Date(e.t * 1000).toLocaleDateString("en-GB", { timeZone: VNT, day: "2-digit", month: "2-digit" })} ${hm(e.t, VNT)}</td><td>${e.impact === "High" ? "🔴" : e.impact === "Holiday" ? "⚪" : "🟡"} ${esc(e.title)}</td><td class="r">${esc(e.fc) || "—"}</td><td class="r">${esc(e.pv) || "—"}</td></tr>`).join("")}</table></div>`;
+  else h += `<div class="box" style="max-height:290px;overflow-y:auto"><table><tr><th>Giờ</th><th>Tin</th><th class="r">Dự báo</th><th class="r">Trước</th></tr>${c.map((e) => `<tr${e.t < Date.now() / 1000 ? ' style="opacity:.55"' : ""}><td class="num" style="white-space:nowrap">${new Date(e.t * 1000).toLocaleDateString("en-GB", { timeZone: VNT, day: "2-digit", month: "2-digit" })} ${hm(e.t, VNT)}</td><td>${e.impact === "High" ? "🔴" : e.impact === "Holiday" ? "⚪" : "🟡"} ${esc(e.title)}${e.t < Date.now() / 1000 ? " <small>(đã ra)</small>" : ""}</td><td class="r">${esc(e.fc) || "—"}</td><td class="r">${esc(e.pv) || "—"}</td></tr>`).join("")}</table></div>`;
   h += `<div class="rule">Ngày có tin đỏ, SPY quét cả hai đầu range thường xuyên hơn: 16,4% so với 9,9% ngày thường.</div>`;
   $("cal").innerHTML = h;
 }
