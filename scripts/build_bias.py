@@ -7,9 +7,12 @@ What is computed (rules and hit rates come from the backtests of 11–12/2026, s
    yesterday's range (PDH / PDL) is the likely draw.
 2. At 09:30: the open versus the value area and the nearer of PDH / PDL = default first target.
 3. At 10:00: the first 30-minute bar toward / against that target.
-4. Regime (QQQ, SPY vs SMA200 / SMA50), swing signals (SPY pullback, RSI oversold, H4 pullback,
+4. Live odds of trading PDH / PDL: distance / expected range of the day (ATR + VIX) / time left.
+   Market background: RSP vs SPY and VIX here, breadth from rotation.json. Backtest 2007–2026: none of them
+   improves the PDH / PDL call, only the size of the day (VIX), so they never change the side.
+5. Regime (QQQ, SPY vs SMA200 / SMA50), swing signals (SPY pullback, RSI oversold, H4 pullback,
    NQ 24h rejection) and the 12-month leaders that those signals buy.
-5. Journal: the same call replayed on the last ~58 sessions, so the page shows its own hit rate.
+6. Journal: the same call replayed on the last ~58 sessions, so the page shows its own hit rate.
 
 Slow data (2 years of daily bars, 30-minute / 1-hour history, calendar) is cached with --cache, so the
 live loop only downloads a few small files every minute. Standard library only.
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -67,7 +71,7 @@ class Live(LiveFetcher):
 
 class Fixture:
     """Real bars saved from TradingView (offline test): <EXCH>_<SYM>__<interval>.json, cut at --now."""
-    MAP = {"SPY": "AMEX_SPY", "QQQ": "NASDAQ_QQQ", "DIA": "AMEX_DIA", "NQ=F": "CME_MINI_NQ1_", "^VIX": "CBOE_VIX"}
+    MAP = {"SPY": "AMEX_SPY", "QQQ": "NASDAQ_QQQ", "DIA": "AMEX_DIA", "NQ=F": "CME_MINI_NQ1_", "^VIX": "CBOE_VIX", "^VIX3M": "CBOE_VIX3M", "RSP": "AMEX_RSP"}
 
     def __init__(self, folder: str, now: datetime):
         self.dir, self.now = Path(folder), now
@@ -94,6 +98,8 @@ class Fixture:
                 continue
             b = {"date": d, "o": b["o"], "h": b["h"], "l": b["l"], "c": b["c"], "adj": b["c"], "v": b["v"] or 0}
             if d == today and m < CLOSE_M:   # rebuild the running bar from 5-minute bars
+                if sym in ("^VIX", "^VIX3M", "RSP"):   # no intraday file for these
+                    continue
                 r = [x for x in self.bars(sym, "", "5m") if ny(x["t"]).date().isoformat() == d and OPEN_M <= mins(ny(x["t"])) < CLOSE_M]
                 if not r:
                     continue
@@ -209,18 +215,33 @@ def rth_days(b30: list[dict]) -> dict[str, list[dict]]:
 
 
 # ---------------------------------------------------------------- one session
-# Chance that a level still untouched is traded before the close, by x = distance in ATR(14) / sqrt(share of the
-# session left). Measured on 64,297 half-hour states of SPY, QQQ (07/2020–12/2026) and DIA (01/2023–12/2026);
-# the curve is stable by time of day, side and period.
-CURVE = [(0, 1.0), (.025, .954), (.075, .843), (.125, .75), (.175, .648), (.25, .548), (.35, .386), (.45, .304), (.55, .225), (.70, .147),
-         (.90, .089), (1.15, .05), (1.5, .025), (2.1, .013), (2.8, .001), (9, 0.0)]
+# Expected high-low range of the session in % of price, from ATR(14) and yesterday's VIX close (log-linear fit on
+# 4,203 sessions of SPY, QQQ, DIA). VIX explains the size of the day much better than ATR alone, and out of sample it
+# improves the odds below in both directions (fit before 2024 → test after, and the reverse).
+RANGE_W = {"a": -0.227, "QQQ": 0.225, "DIA": 0.037, "atr": 0.371, "vix": 0.884}
+# Share of the day's movement still to come at 09:30, 10:00, … 16:00 (the first half hour alone is ~30%).
+LEFT = [1.0, .71, .61, .53, .42, .36, .305, .275, .225, .18, .135, .087, .043, 0.0]
+# Chance that a level still untouched is traded before the close, by x = distance / expected range / sqrt(movement
+# left). Measured on 64,297 half-hour states of SPY, QQQ (07/2020–12/2026) and DIA (01/2023–12/2026).
+CURVE = [(0, 1.0), (.03, .97), (.08, .87), (.125, .82), (.175, .755), (.226, .698), (.275, .632), (.351, .557), (.45, .447), (.551, .372),
+         (.651, .298), (.75, .252), (.90, .189), (1.10, .128), (1.35, .08), (1.74, .047), (2.28, .023), (3.0, .01), (5.7, .001), (9, 0.0), (999, 0.0)]
 
 
-def p_touch(dist_atr: float, m: int, end: int = CLOSE_M) -> float | None:
-    left = (end - max(m, OPEN_M)) / (CLOSE_M - OPEN_M)
-    if left <= 0 or dist_atr is None:
+def expected_range(sym: str, atr_pct: float, vix: float | None) -> float:
+    if not vix:
+        return 0.82 * atr_pct   # median ratio, used only when the VIX feed is down
+    w = RANGE_W
+    return math.exp(w["a"] + w.get(sym, 0.0) + w["atr"] * math.log(atr_pct) + w["vix"] * math.log(vix / 16))
+
+
+def p_touch(dist: float, m: int, end: int = CLOSE_M) -> float | None:
+    """dist = distance to the level divided by the expected range of the day."""
+    k = (CLOSE_M - (end - max(m, OPEN_M)) - OPEN_M) / 30   # half hours since the open (a half day starts later on the scale)
+    if k >= 13 or dist is None:
         return None
-    x = max(0.0, dist_atr) / left ** 0.5
+    i = int(k)
+    left = LEFT[i] + (LEFT[i + 1] - LEFT[i]) * (k - i)
+    x = max(0.0, dist) / left ** 0.5
     for (x0, y0), (x1, y1) in zip(CURVE, CURVE[1:]):
         if x <= x1:
             return rnd(y0 + (y1 - y0) * (x - x0) / (x1 - x0), 3)
@@ -259,7 +280,7 @@ def touches(bars: list[dict], pdh: float, pdl: float) -> dict:
     return {"up": tu, "dn": td, "first": first}
 
 
-def session_block(day: str, ref: dict, va: tuple, a: float, b5: list[dict], now: datetime, last_px: float | None) -> dict:
+def session_block(day: str, ref: dict, va: tuple, a: float, b5: list[dict], now: datetime, last_px: float | None, er: float) -> dict:
     """ref = daily bar of the previous session, va = its value area, b5 = 5-minute bars incl. extended hours."""
     L = {"pdh": ref["h"], "pdl": ref["l"], "vah": va[0], "val": va[1], "poc": va[2]}
     call = call_of(ref["h"], ref["l"], ref["c"], va[0], va[1])
@@ -267,7 +288,8 @@ def session_block(day: str, ref: dict, va: tuple, a: float, b5: list[dict], now:
     today = [b for b in b5 if ny(b["t"]).date().isoformat() == day]
     rth = [b for b in today if OPEN_M <= mins(ny(b["t"])) < end]
     pre = [b for b in today if mins(ny(b["t"])) < OPEN_M]
-    out = {"date": day, "ref": ref["date"], "levels": {k: rnd(v, 2) for k, v in L.items()}, "refClose": rnd(ref["c"], 2), "call": call, "atr": rnd(a, 2)}
+    out = {"date": day, "ref": ref["date"], "levels": {k: rnd(v, 2) for k, v in L.items()}, "refClose": rnd(ref["c"], 2), "call": call, "atr": rnd(a, 2), "er": rnd(er, 2)}
+    u = er / 100 * ref["c"]   # expected range in price
     if rth:
         o = rth[0]["o"]
         orb = [b for b in rth if mins(ny(b["t"])) < OR_END]
@@ -292,8 +314,8 @@ def session_block(day: str, ref: dict, va: tuple, a: float, b5: list[dict], now:
     live = now.date().isoformat() <= day and not (now.date().isoformat() == day and mins(now) >= end)
     mm = mins(now) if now.date().isoformat() == day else OPEN_M
     ok = live and out.get("px") is not None
-    out["p"] = {"up": p_touch((L["pdh"] - out["px"]) / a, mm, end) if ok and not t.get("up") and out["px"] <= L["pdh"] else None,
-                "dn": p_touch((out["px"] - L["pdl"]) / a, mm, end) if ok and not t.get("dn") and out["px"] >= L["pdl"] else None}
+    out["p"] = {"up": p_touch((L["pdh"] - out["px"]) / u, mm, end) if ok and not t.get("up") and out["px"] <= L["pdh"] else None,
+                "dn": p_touch((out["px"] - L["pdl"]) / u, mm, end) if ok and not t.get("dn") and out["px"] >= L["pdl"] else None}
     out["line"] = [[mins(ny(b["t"])), rnd(b["c"], 2)] for b in today if 240 <= mins(ny(b["t"])) < 960]
     return out
 
@@ -495,6 +517,27 @@ def leaders(etf: dict, tickers: list[str]) -> dict:
     return {"top": top, "rows": rows, "n": len(rows)}
 
 
+# ---------------------------------------------------------------- market background: RSP and VIX (breadth is in rotation.json)
+def vix_block(v: list[dict], v3: list[dict] | None) -> dict:
+    c = [b["c"] for b in v]
+    m3 = {b["date"]: b["c"] for b in v3 or []}
+    d = v[-1]["date"]
+    t = m3.get(d) or (v3[-1]["c"] if v3 else None)
+    return {"c": rnd(c[-1], 2), "prev": rnd(c[-2], 2), "date": d, "d20": rnd((c[-1] / sma(c, 20) - 1) * 100, 1),
+            "ts": rnd(c[-1] / t, 3) if t else None, "pct1y": rnd(100 * sum(1 for x in c[-252:] if x < c[-1]) / len(c[-252:]), 0)}
+
+
+def rsp_block(r: list[dict], spy: list[dict]) -> dict:
+    sp = {b["date"]: b["c"] for b in spy}
+    rows = [(b["date"], b["c"], sp[b["date"]]) for b in r if b["date"] in sp]
+    c, ra = [x[1] for x in rows], [x[1] / x[2] for x in rows]
+    rel = lambda k: rnd(((c[-1] / c[-1 - k]) - (rows[-1][2] / rows[-1 - k][2])) * 100, 2)  # noqa: E731
+    base = ra[-60]
+    return {"date": rows[-1][0], "c": rnd(c[-1], 2), "chg": rnd((c[-1] / c[-2] - 1) * 100, 2), "d50": rnd((c[-1] / sma(c, 50) - 1) * 100, 2),
+            "rel1": rel(1), "rel5": rel(5), "rel20": rel(20), "ra20": rnd((ra[-1] / sma(ra, 20) - 1) * 100, 2),
+            "line": [[x[0], rnd((q / base - 1) * 100, 2)] for x, q in zip(rows[-60:], ra[-60:])]}
+
+
 # ---------------------------------------------------------------- build
 def load_slow(src, now: datetime, phase: str, cache: Path | None) -> dict:
     key = f"{now.date().isoformat()}|{phase}"
@@ -545,12 +588,13 @@ def build(src, now: datetime, cache: Path | None = None) -> dict:
     phase = "closed" if not open_day or m >= end or m < 240 else "pre" if m < OPEN_M else "or" if m < OR_END else "open"
     before_open = open_day and m < OPEN_M
     slow = load_slow(src, now, phase, cache)
-    with ThreadPoolExecutor(4) as ex:
+    with ThreadPoolExecutor(7) as ex:
         f5 = {t: ex.submit(safe, src.bars, t, "5d", "5m", True) for t, _ in TRIO}
-        fv = ex.submit(safe, src.day_bars, "^VIX")
+        fv, f3, fr, fs = (ex.submit(safe, src.day_bars, t) for t in ("^VIX", "^VIX3M", "RSP", "SPY"))
         b5 = {t: f.result() or [] for t, f in f5.items()}
-        vix = fv.result()
+        vix, vix3, rsp, spy_live = fv.result(), f3.result(), fr.result(), fs.result()
     target = now.date() if open_day and m < end else next_session(now.date())
+    vix_on = lambda d: next((b["c"] for b in reversed(vix or []) if b["date"] <= d), None)  # noqa: E731
     symbols = []
     for t, name in TRIO:
         daily, b30 = slow["daily"].get(t), slow["b30"].get(t)
@@ -564,10 +608,12 @@ def build(src, now: datetime, cache: Path | None = None) -> dict:
         last_px = (b5[t][-1]["c"] if b5[t] else done[-1]["c"])
         ref = done[-1]
         s = {"t": t, "name": name}
-        s["cur"] = session_block(target.isoformat(), ref, value_area(days30.get(ref["date"], [])), A[-1], b5[t], now, last_px)
+        s["cur"] = session_block(target.isoformat(), ref, value_area(days30.get(ref["date"], [])), A[-1], b5[t], now, last_px,
+                                 expected_range(t, 100 * A[-1] / ref["c"], vix_on(ref["date"])))
         s["cur"]["week"] = week_block(done, days30, target.isoformat())
         p = done[-2]
-        s["last"] = session_block(ref["date"], p, value_area(days30.get(p["date"], [])), A[-2], b5[t], now, None)
+        s["last"] = session_block(ref["date"], p, value_area(days30.get(p["date"], [])), A[-2], b5[t], now, None,
+                                  expected_range(t, 100 * A[-2] / p["c"], vix_on(p["date"])))
         s["last"].update(close=rnd(ref["c"], 2), chg=rnd((ref["c"] / p["c"] - 1) * 100, 2))
         s["prevClose"] = rnd(ref["c"], 2)
         s["journal"] = journal(done, {d: b for d, b in days30.items() if d <= ref["date"]})
@@ -577,15 +623,14 @@ def build(src, now: datetime, cache: Path | None = None) -> dict:
     reg = {t: regime(by[t]) for t in ("QQQ", "SPY") if t in by and len(by[t]) > 221}
     sw = safe(swing, by["SPY"], by["QQQ"], slow["h1"], now) if "SPY" in by and "QQQ" in by else None
     etf = {k: [b for b in v if b["date"] < today or phase == "closed" and not before_open] for k, v in slow["etf"].items() if v}
-    vx = None
-    if vix and len(vix) > 1:
-        vx = {"c": rnd(vix[-1]["c"], 2), "prev": rnd(vix[-2]["c"], 2), "date": vix[-1]["date"]}
+    vx = safe(vix_block, vix, vix3) if vix and len(vix) > 21 else None
+    rs = safe(rsp_block, rsp, spy_live or slow["daily"].get("SPY")) if rsp and len(rsp) > 60 else None
     if len(symbols) < 2:
         raise RuntimeError("not enough index data: " + "; ".join(ERR[:5]))
     return {
         "updatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"), "builtFor": now.isoformat()[:19],
         "phase": phase, "session": target.isoformat(), "today": today, "halfDay": target.isoformat() in HALF_DAYS,
-        "source": "Yahoo Finance · ForexFactory", "symbols": symbols, "vix": vx, "regime": reg, "swing": sw,
+        "source": "Yahoo Finance · ForexFactory", "symbols": symbols, "vix": vx, "rsp": rs, "regime": reg, "swing": sw,
         "leaders": {"sector": leaders(etf, SECTORS), "sub": leaders(etf, SUBS)},
         "calendar": safe(calendar_rows, slow.get("cal"), now), "errors": ERR[:30],
     }
