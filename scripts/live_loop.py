@@ -28,6 +28,7 @@ INTRA_EVERY = 60               # intraday-live.json cadence (seconds)
 FULL_EVERY = 60                # rotation.json cadence (seconds); a slower build simply skips ticks
 FULL_WAIT = 45                 # seconds into a tick to wait for the daily build before publishing
 TICK_OFFSET = 6                # seconds after the minute: Yahoo has closed the previous 1-minute bar
+BIAS_EVERY = 55                # bias.json cadence (seconds): started every tick, slow history is cached
 XA_EVERY = 120                 # cross_asset.json cadence (seconds), built in the background
 BUDGET = 5 * 3600 + 40 * 60    # stay below the 6 h job limit
 OPEN, CLOSE = dtime(4, 0), dtime(16, 15)   # pre-market start → shortly after the close
@@ -81,6 +82,8 @@ def main() -> int:
     intra = os.path.join(tempfile.gettempdir(), "live", "intraday-live.json")
     xa = os.path.join(tempfile.gettempdir(), "live", "cross_asset.json")
     xa_proc, xa_t0 = None, 0.0
+    bias = os.path.join(tempfile.gettempdir(), "live", "bias.json")
+    bias_proc, bias_t0 = None, 0.0
     builds = fails = 0
     archived = False
     full, full_t0, last_full, full_log, last_dur = None, 0.0, 0.0, None, 0.0
@@ -127,6 +130,34 @@ def main() -> int:
             xa_proc = subprocess.Popen([sys.executable, "scripts/build_cross_asset.py", "--out", xa + ".tmp"],
                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             xa_t0 = t0
+        # daily bias (daily-bias.html): started here, picked up below or at the next tick, never blocks
+        def collect_bias(wait: float = 0.0) -> bool:
+            nonlocal bias_proc
+            if bias_proc is None:
+                return False
+            try:
+                if wait:
+                    bias_proc.wait(timeout=wait)
+            except subprocess.TimeoutExpired:
+                pass
+            if bias_proc.poll() is None:
+                if time.time() - bias_t0 > 300:
+                    bias_proc.kill(); bias_proc = None
+                    print("bias build timed out", flush=True)
+                return False
+            ok = bias_proc.returncode == 0 and os.path.exists(bias + ".tmp")
+            if ok:
+                os.replace(bias + ".tmp", bias)
+            else:
+                print("bias build failed", flush=True)
+            bias_proc = None
+            return ok
+
+        collect_bias()
+        if bias_proc is None and t0 - bias_t0 >= BIAS_EVERY:
+            bias_proc = subprocess.Popen([sys.executable, "scripts/build_bias.py", "--out", bias + ".tmp",
+                                          "--cache", bias + ".cache"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            bias_t0 = t0
         fresh = False
         # intraday bars every minute; a failed build keeps the previous file
         try:
@@ -162,7 +193,7 @@ def main() -> int:
             nonlocal builds, fails
             if not os.path.exists(out):   # never publish a commit without rotation.json
                 return
-            files = {k: v for k, v in (("rotation.json", out), ("intraday-live.json", intra), ("cross_asset.json", xa)) if os.path.exists(v)}
+            files = {k: v for k, v in (("rotation.json", out), ("intraday-live.json", intra), ("cross_asset.json", xa), ("bias.json", bias)) if os.path.exists(v)}
             try:
                 publish(files)
                 builds += 1
@@ -175,6 +206,7 @@ def main() -> int:
 
         if collect():
             last_dur = time.time() - full_t0; fresh = True
+        collect_bias(4)                 # usually done while the minute bars were loading
         if fresh:
             push()                      # minute bars go out right away
         if full is not None:            # then wait (until FULL_WAIT s into the tick) for the daily build

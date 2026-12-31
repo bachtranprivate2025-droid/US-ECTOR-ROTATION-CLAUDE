@@ -76,3 +76,14 @@ Bảng tracking ETF **Hàng hoá · Crypto · Thế giới** (55 ETF, 23 nhóm, 
 Dữ liệu: `scripts/build_cross_asset.py` → `data/cross_asset.json` (bước riêng trong *Update rotation data*, lỗi không làm hỏng deploy) và `cross_asset.json` trên nhánh `live-data` (Live data loop). Danh mục: `config/cross_asset.json`.
 
 Chạy thử offline: `python scripts/build_cross_asset.py --mock --now 2026-12-08T11:00` rồi mở `http://localhost:8000/cross-asset.html`.
+
+## Trang Daily Bias (`daily-bias.html`)
+
+Bias trong ngày của **SPY · QQQ · DIA**: giá dễ quét đỉnh (PDH) hay đáy (PDL) hôm qua, xác suất bao nhiêu.
+
+- **Call tối trước**: vị trí đóng cửa trong range + đóng so với value area 70% (nến 30 phút, 40 bin). **9:30**: mục tiêu = đầu range gần giá mở cửa nhất. **10:00**: nến 30 phút đầu xác nhận hoặc bỏ
+- **Xác suất live**: khoảng cách tới mức (ATR14) ÷ √(phần phiên còn lại), đường cong `CURVE` trong `scripts/build_bias.py` đo trên 64.297 trạng thái nửa giờ (SPY, QQQ 07/2020–12/2026; DIA 01/2023–12/2026)
+- Tỉ lệ theo trạng thái (hằng số `CAL` trong trang) đo trên 4.160 phiên. Bias không dự đoán hướng đóng cửa (~50/50)
+- Chế độ thị trường (QQQ/SPY so với MA200, MA50), tín hiệu swing từ Pullback & Downtrend Playbook, bối cảnh cross-asset (chưa backtest, không cộng vào bias), lịch tin Mỹ (ForexFactory), nhật ký tự chấm ~55 phiên gần nhất
+
+Dữ liệu: `scripts/build_bias.py` → `data/bias.json` (*Update rotation data*) và `bias.json` trên nhánh `live-data` mỗi phút (Live data loop; lịch sử chậm được cache 30 phút). Ngày nghỉ lễ NYSE: hằng `HOLIDAYS`, cần thêm năm mới mỗi năm.

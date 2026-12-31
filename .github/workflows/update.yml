@@ -41,10 +41,14 @@ jobs:
         continue-on-error: true
         run: python scripts/build_cross_asset.py
 
+      - name: Build data/bias.json (Daily bias SPY · QQQ · DIA)
+        continue-on-error: true
+        run: python scripts/build_bias.py
+
       - name: Assemble site
         run: |
           mkdir -p _site
-          cp index.html intraday.html cross-asset.html breadth.html livesrc.js .nojekyll _site/
+          cp index.html intraday.html cross-asset.html breadth.html daily-bias.html livesrc.js .nojekyll _site/
           cp -r data _site/
 
       - uses: actions/configure-pages@v5
