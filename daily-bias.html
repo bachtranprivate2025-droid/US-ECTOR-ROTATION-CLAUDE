@@ -101,6 +101,13 @@ tr:last-child td{border-bottom:0} td.r,th.r{text-align:right} td.r{font-family:v
 .stat{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:9px 12px} .stat b{display:block;font-family:var(--mono);font-size:20px} .stat span{font-size:12px;color:var(--muted)}
 details summary{cursor:pointer;color:var(--accent);font-weight:700;font-size:13px}
 .empty{color:var(--dim);padding:18px 0;text-align:center}
+/* three frames */
+.fr{min-width:760px} .fr td{width:27%} .fr td:first-child{width:19%} .fr .call{font-weight:800;font-size:14px} .fr .od{display:flex;gap:12px;font-family:var(--mono);font-size:12.5px;margin-top:3px} .fr .od .t{font-weight:800}
+.fr small{display:block;margin-top:2px}
+.mx{width:auto;min-width:430px} .mx td,.mx th{text-align:center;border:1px solid var(--line)} .mx td{font-family:var(--mono);min-width:104px} .mx td small{display:block;font-family:Inter,ui-sans-serif,system-ui,sans-serif} .mx td.on{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-d)}
+.frow{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;margin-top:16px} .frow h3{margin:0 0 4px;font-size:12.5px;color:var(--muted);font-weight:700}
+@media (max-width:1000px){.frow{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.mx{min-width:0;width:100%} .mx td{min-width:0} .frow th{white-space:normal;letter-spacing:0} .mx td,.mx th{padding:6px 4px} .fr{min-width:0} .fr,.fr tbody{display:block} .fr tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)} .fr tr:first-child{display:none} .fr td,.fr td:first-child{display:block;width:auto;border:0;padding:4px 0} .fr td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--dim);font-weight:700}}
 /* market background */
 .hl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
 .hcard{background:var(--panel2);border:1px solid var(--line);border-top:3px solid var(--line2);border-radius:4px;padding:10px 12px;min-width:0}
@@ -146,6 +153,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:700;font-size:13p
 
   <section class="panel verdict" id="verdict"><div class="empty">Đang tải…</div></section>
   <section class="g3" id="cards"></section>
+  <section class="panel" id="frames"><div class="empty">Đang tải bias 3 khung…</div></section>
   <section class="panel" id="health"><div class="empty">Đang tải nền thị trường…</div></section>
 
   <section class="panel">
@@ -177,7 +185,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const vn = (x, d = 2) => (isNum(x) ? x.toFixed(d).replace(".", ",") : "—");
 const sg = (x, d = 2, u = "%") => (isNum(x) ? (+x.toFixed(d) > 0 ? "+" : +x.toFixed(d) < 0 ? "−" : "") + Math.abs(x).toFixed(d).replace(".", ",") + u : "—");
 const cls = (x) => (!isNum(x) || x === 0 ? "flat" : x > 0 ? "pos" : "neg");
-const pc = (x) => (isNum(x) ? Math.round(100 * x) + "%" : "—");
+const pc = (x) => (isNum(x) ? (x < 0.005 ? "<1%" : Math.round(100 * x) + "%") : "—");
 const dm = (d) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) : "—");
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const hm = (sec, tz) => new Date(sec * 1000).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
@@ -246,9 +254,38 @@ function renderVerdict() {
   const left = nx[1] ? nx[1] - now : 0, cd = left > 0 ? (left >= 86400 ? `${Math.floor(left / 86400)} ngày ` : "") + `${Math.floor((left % 86400) / 3600)}g ${String(Math.floor((left % 3600) / 60)).padStart(2, "0")}p ${nx[0]}` : "";
   const st = [["1 · Trước phiên", "Call từ nến + VA hôm qua", b.phase === "pre" ? "đang pre-market" : "có từ lúc đóng cửa"], ["2 · Mở cửa", "Chốt mục tiêu gần nhất", both(T[0])], ["3 · Nến 30 phút", "Xác nhận hoặc bỏ", both(T[1])], ["4 · Đóng cửa", "Chấm kết quả", both(T[2])]];
   const hz = health(), ar = (z) => (z > 0 ? '<b class="pos">▲</b>' : z < 0 ? '<b class="neg">▼</b>' : '<b class="warn">●</b>');
-  $("verdict").innerHTML = `<div class="v-top"><div><div class="sub">Phiên ${dm(day)}${b.halfDay ? " (nửa ngày)" : ""} · ${list}</div><div class="v-big ${k}">${big}</div><p class="v-sub">${sub}</p>${hz ? `<p class="v-sub" style="margin-top:6px"><span class="sub">Nền thị trường:</span> <b class="${hz.lab[0]}">${hz.lab[1]} (${hz.sum > 0 ? "+" : hz.sum < 0 ? "−" : ""}${Math.abs(hz.sum)}/4)</b> <span class="sub">· RSP ${ar(hz.p[0])} · Breadth ${ar(hz.p[1])} · Ngành ${ar(hz.p[2])} · VIX ${ar(hz.p[3])}</span></p>` : ""}</div><div class="sub num" style="text-align:right">${cd}</div></div>`
+  const fr = b.symbols.slice(0, 2).filter((x) => x.cur.tf && x.cur.tf.W && x.cur.tf.M).map((x) => `${x.t}: Ngày ${ar(x.cur.call.side)} Tuần ${ar(x.cur.tf.W.side)} Tháng ${ar(x.cur.tf.M.side)}`).join(" · ");
+  $("verdict").innerHTML = `<div class="v-top"><div><div class="sub">Phiên ${dm(day)}${b.halfDay ? " (nửa ngày)" : ""} · ${list}</div><div class="v-big ${k}">${big}</div><p class="v-sub">${sub}</p>${fr ? `<p class="v-sub" style="margin-top:6px"><span class="sub">3 khung:</span> ${fr}</p>` : ""}${hz ? `<p class="v-sub" style="margin-top:4px"><span class="sub">Nền thị trường:</span> <b class="${hz.lab[0]}">${hz.lab[1]} (${hz.sum > 0 ? "+" : hz.sum < 0 ? "−" : ""}${Math.abs(hz.sum)}/4)</b> <span class="sub">· RSP ${ar(hz.p[0])} · Breadth ${ar(hz.p[1])} · Ngành ${ar(hz.p[2])} · VIX ${ar(hz.p[3])}</span></p>` : ""}</div><div class="sub num" style="text-align:right">${cd}</div></div>`
     + `<div class="steps">${st.map((x, j) => `<div class="step ${j === i ? "now" : ""}"><b>${x[0]}</b>${x[1]}<div class="num">${x[2]}</div></div>`).join("")}</div>`
     + `<div class="rule"><b>Đọc đúng:</b> bias trả lời "giá quét đầu nào của range hôm qua", không trả lời "đóng cửa xanh hay đỏ" (khoảng 50/50). Vào lệnh máy móc theo bias không có lợi thế (SPY 2000–2026, PF 0,95): dùng làm mục tiêu và để tránh đi ngược, điểm vào vẫn cần setup riêng.</div>`;
+}
+
+// ---------------------------------------------------------------- D + W + M
+/* SPY 2007–2026, next 10 sessions bought at the open, trades do not overlap; key = monthly then weekly close position (−1 bottom third, 0 middle, 1 top third): trades, win %, average %, PF, PF to 2016, PF from 2017 */
+const MW = { "-1": { "-1": [67, 64, 1.05, 1.72, 1.82, 1.6], 0: [38, 76, 1.18, 2.23, 1.76, 3.17], 1: [74, 70, 0.79, 1.88, 2.36, 1.54] }, 0: { "-1": [66, 58, 0.5, 1.44, 1.06, 2.4], 0: [51, 39, -1.68, 0.33, 0.27, 0.46], 1: [88, 56, -0.07, 0.95, 0.48, 1.61] }, 1: { "-1": [101, 54, 0.38, 1.4, 1.98, 1.15], 0: [125, 66, 0.54, 1.77, 1.53, 2.16], 1: [212, 63, 0.26, 1.33, 0.97, 1.83] } };
+function renderFrames() {
+  const el = $("frames"), b = S.b, ok = b.symbols.every((s) => s.cur.tf && s.cur.tf.W && s.cur.tf.M);
+  if (!ok) { el.innerHTML = `<h2>Bias 3 khung: Ngày · Tuần · Tháng</h2><div class="empty">Chưa có dữ liệu khung tuần và tháng</div>`; return; }
+  const ar = (z) => (z > 0 ? '<span class="pos">▲ LÊN</span>' : z < 0 ? '<span class="neg">▼ XUỐNG</span>' : '<span class="warn">● Không rõ</span>');
+  const od = (side, hiN, hi, loN, lo, p, ud, dd) => `<div class="od"><span class="${side > 0 ? "t pos" : "pos"}">${hiN} ${vn(hi)}: ${ud ? "đã quét" : pc(p.up)}</span></div><div class="od"><span class="${side < 0 ? "t neg" : "neg"}">${loN} ${vn(lo)}: ${dd ? "đã quét" : pc(p.dn)}</span></div>`;
+  const cell = (z, hN, lN, lb) => `<td data-l="${lb}"><span class="call">${ar(z.side)}</span>${od(z.side, hN, z.hi, lN, z.lo, z.p, z.upDone, z.dnDone)}<small>đóng ở ${Math.round(100 * z.clv)}% range ${dm(z.from)}–${dm(z.to)}, còn ${z.left} phiên</small></td>`;
+  const rows = b.symbols.map((s) => {
+    const c = s.cur, t = c.touch || {}, W = c.tf.W, M = c.tf.M, u = (c.er / 100) * c.refClose * 0.1, sd = [c.call.side, W.side, M.side], sum = sd.reduce((a, z) => a + z, 0), near = (a, z) => Math.abs(a - z) <= u;
+    const same = [near(c.levels.pdh, W.hi) && "PDH = PWH", near(W.hi, M.hi) && "PWH = PMH", near(c.levels.pdl, W.lo) && "PDL = PWL", near(W.lo, M.lo) && "PWL = PML"].filter(Boolean);
+    const all = Math.abs(sum) === 3 ? `<b class="${sum > 0 ? "pos" : "neg"}">3 khung cùng ${sum > 0 ? "LÊN" : "XUỐNG"}</b>` : sd.includes(1) && sd.includes(-1) ? '<b class="warn">Các khung trái chiều</b>' : `<b>${Math.abs(sum)}/3 khung ${sum > 0 ? "LÊN" : sum < 0 ? "XUỐNG" : "có hướng"}</b>`;
+    return `<tr><td><b style="font-size:16px">${s.t}</b> <span class="num">${vn(c.px)}</span><div style="margin-top:4px">${all}</div>${same.length ? `<small>Trùng mức: ${same.join(", ")}</small>` : ""}</td><td data-l="NGÀY"><span class="call">${ar(c.call.side)}</span>${od(c.call.side, "PDH", c.levels.pdh, "PDL", c.levels.pdl, c.p, !!t.up, !!t.dn)}<small>đóng ở ${Math.round(100 * c.call.clv)}% range ${dm(c.ref)}, tới hết phiên</small></td>${cell(W, "PWH", "PWL", "TUẦN")}${cell(M, "PMH", "PML", "THÁNG")}</tr>`;
+  }).join("");
+  const q = b.symbols.find((s) => s.t === "SPY").cur.tf, k = [q.M.candle, q.W.candle], now = MW[k[0]][k[1]], w3 = { "-1": "1/3 dưới", 0: "giữa", 1: "1/3 trên" };
+  const mx = `<table class="mx"><tr><th></th>${[-1, 0, 1].map((w) => `<th>Tuần đóng ${w3[w]}</th>`).join("")}</tr>${[1, 0, -1].map((m) => `<tr><th>Tháng đóng ${w3[m]}</th>${[-1, 0, 1].map((w) => { const z = MW[m][w]; return `<td class="${m === k[0] && w === k[1] ? "on" : ""}"><b class="${z[3] >= 1.6 ? "pos" : z[3] < 1 ? "neg" : ""}">${vn(z[3])}</b><small>${z[1]}% thắng, ${z[0]} lệnh</small></td>`; }).join("")}</tr>`).join("")}</table>`;
+  el.innerHTML = `<div class="ph"><div><h2>Bias 3 khung: Ngày · Tuần · Tháng</h2><div class="sub">Call từ nến đã đóng của mỗi khung. Phần trăm là xác suất live chạm mức trước khi hết phiên, hết tuần, hết tháng.</div></div></div>`
+    + `<div class="box"><table class="fr"><tr><th>Mã</th><th>Ngày</th><th>Tuần</th><th>Tháng</th></tr>${rows}</table></div>`
+    + `<div class="frow"><div><h3>Ghép khung có giúp không? (SPY, QQQ 09/2020–12/2026, DIA 2023–2026)</h3><div class="box"><table><tr><th>Mục tiêu</th><th class="r">Tất cả</th><th class="r">Khung khác cùng chiều</th><th class="r">Ngược chiều</th></tr>`
+    + `<tr><td>Ngày lên → PDH</td><td class="r">73%</td><td class="r">71%</td><td class="r">74%</td></tr><tr><td>Ngày xuống → PDL</td><td class="r">67%</td><td class="r">64%</td><td class="r">61%</td></tr>`
+    + `<tr><td>Tuần lên → PWH</td><td class="r">84%</td><td class="r">80%</td><td class="r">89%</td></tr><tr><td>Tuần xuống → PWL</td><td class="r">75%</td><td class="r">70%</td><td class="r">76%</td></tr>`
+    + `<tr><td>Tháng lên → PMH</td><td class="r">84%</td><td class="r pos">91%</td><td class="r">ít mẫu (9)</td></tr><tr><td>Tháng xuống → PML</td><td class="r">65%</td><td class="r">70%</td><td class="r">ít mẫu (9)</td></tr></table></div>`
+    + `<p class="sub" style="margin:8px 0 0">Ba khung cùng chiều không làm call ngày hay call tuần đúng hơn. Chỉ mục tiêu tháng nhích lên khi tuần cùng chiều, mẫu còn nhỏ (74 và 27 tháng).</p></div>`
+    + `<div><h3>Mua SPY giữ 10 phiên theo vị trí đóng tháng và tuần: PF 2007–2026</h3><div class="box">${mx}</div><p class="sub" style="margin:8px 0 0">Ô viền cam là hiện tại: thắng ${now[1]}%, TB ${sg(now[2])}/lệnh, PF ${vn(now[4])} tới 2016 và ${vn(now[5])} từ 2017. Mua ngày bất kỳ: PF 1,37, thắng 61%. Tháng đóng yếu không có nghĩa là SPY giảm tiếp.</p></div></div>`
+    + `<div class="rule"><b>Cách dùng:</b> khung ngày cho mục tiêu trong phiên. Khung tuần và tháng cho biết mức lớn nào còn chưa quét và còn bao xa, không dùng để lọc call ngày. Vị trí 1/3 dựa trên nến; call có cộng thêm value area nên đôi khi khác nhau. Mỗi ô PF chỉ 38–212 lệnh, đã thử nhiều tổ hợp nên coi là định hướng.</div>`;
 }
 
 // ---------------------------------------------------------------- market background: RSP, breadth, sector breadth, VIX
@@ -307,11 +344,11 @@ function renderCards() {
     if (evening) li.push(`<li>${mark(0)}<span>Mở cửa: chờ ${hm(nyTime(c.date, 570), VNT)} VN</span></li>`);
     else if (v.checks) li.push(`<li>${mark(v.checks.zone)}<span>${c.provisional ? "Pre-market" : "Mở cửa"} ${vn(c.provisional ? c.px : c.open)}: ${zone}, cách mục tiêu ${vn(v.distAtr)} ATR</span></li>`);
     li.push(`<li>${mark(v.checks && v.checks.or30 != null ? v.checks.or30 : 0)}<span>Nến 30 phút đầu: ${c.orDir == null ? `chờ ${hm(nyTime(c.date, 600), VNT)} VN` : c.orDir > 0 ? "xanh" : c.orDir < 0 ? "đỏ" : "doji"}</span></li>`);
-    const wk = c.week, wt = wk ? (wk.side > 0 ? (wk.upDone ? `đã quét PWH ${vn(wk.pwh)}` : `PWH ${vn(wk.pwh)} (call đầu tuần: lên, ~82%)`) : wk.side < 0 ? (wk.dnDone ? `đã quét PWL ${vn(wk.pwl)}` : `PWL ${vn(wk.pwl)} (call đầu tuần: xuống, ~75%)`) : `chưa rõ (PWH ${vn(wk.pwh)} · PWL ${vn(wk.pwl)})`) : "—";
+    const tf = c.tf || {}, tl = (z, n, hi, lo) => (!z ? "" : `${n} ${z.side > 0 ? `▲ ${hi} ${vn(z.hi)}${z.upDone ? " (đã quét)" : ""}` : z.side < 0 ? `▼ ${lo} ${vn(z.lo)}${z.dnDone ? " (đã quét)" : ""}` : "● không rõ"}`), wt = [tl(tf.W, "Tuần", "PWH", "PWL"), tl(tf.M, "Tháng", "PMH", "PML")].filter(Boolean).join(" · ") || "—";
     return `<div class="panel idx"><div class="top"><div><h3>${s.t}</h3><small>${esc(s.name)}</small></div><div style="text-align:right"><div class="px num">${vn(c.px)}</div><span class="num ${cls(ch)}">${sg(ch)}</span></div></div>`
       + `<div class="tag ${r.k}">${r.ico} ${r.t}</div><p class="why">${r.w}</p>`
       + `<div class="odds"><div class="sub">Xác suất chạm trước giờ đóng cửa${evening ? ", nếu mở cửa quanh giá hiện tại" : ""}</div>${bar(`▲ PDH ${vn(L.pdh)}`, c.p.up, "--green", !!t.up)}${bar(`▼ PDL ${vn(L.pdl)}`, c.p.dn, "--red", !!t.dn)}</div>`
-      + `<ul class="chk">${li.join("")}<li><span class="m flat">↕</span><span>Biên độ kỳ vọng ${vn(c.er, 1)}% (${vn((c.er / 100) * c.refClose, 1)} điểm)${isNum(c.hi) ? `, đã đi ${vn(((c.hi - c.lo) / c.refClose) * 100, 1)}%` : ""}</span></li><li><span class="m flat">→</span><span>Mục tiêu tuần: ${wt}</span></li></ul></div>`;
+      + `<ul class="chk">${li.join("")}<li><span class="m flat">↕</span><span>Biên độ kỳ vọng ${vn(c.er, 1)}% (${vn((c.er / 100) * c.refClose, 1)} điểm)${isNum(c.hi) ? `, đã đi ${vn(((c.hi - c.lo) / c.refClose) * 100, 1)}%` : ""}</span></li><li><span class="m flat">→</span><span>${wt}</span></li></ul></div>`;
   }).join("");
 }
 
@@ -452,7 +489,8 @@ function renderMethod() {
 <b>Tỉ lệ theo trạng thái</b> đo trên 4.160 phiên (SPY, QQQ 07/2020–12/2026; DIA 01/2023–12/2026, dữ liệu TradingView): lúc mở cửa, 0/1/2 yếu tố thuận cho 52% / 66% / 85% chạm mục tiêu trước. Lúc 10:00 khi mục tiêu chưa bị chạm: nến 30 phút thuận 65%, ngược 33%. Ba chỉ số đi cùng nhau nên mẫu thật sự độc lập ít hơn con số này.<br>
 <b>Xác suất live:</b> khoảng cách tới mức, so với biên độ kỳ vọng của ngày (ATR 14 + VIX đóng cửa hôm trước) và phần chuyển động còn lại (30 phút đầu chiếm khoảng 30%). Đo trên 64.297 trạng thái nửa giờ; dự đoán và thực tế lệch nhau thường dưới 5 điểm ở mọi khung giờ. Phần lớn là hình học: mức càng gần càng dễ chạm, không phải lợi thế giao dịch.<br>
 <b>Điểm nền:</b> RSP trên MA50 và RSP/SPY trên trung bình 20 phiên = +1, cả hai dưới = −1. S&amp;P 500 trên MA50 từ 55% = +1, tới 45% = −1. Từ 7 ngành có đa số mã trên MA50 = +1, tới 4 ngành = −1. VIX dưới 20 và dưới trung bình 20 phiên = +1; trên cả hai, hoặc cao hơn VIX 3 tháng = −1.<br>
-<b>Mục tiêu tuần:</b> cùng cách tính trên nến tuần trước; không làm bias ngày chính xác hơn. <b>MA tuần</b> chỉ dùng tuần đã đóng; vùng = MA ± 0,25 ATR của phiên trước.<br>
+<b>Khung tuần và tháng:</b> cùng cách tính trên nến tuần trước và tháng trước. Xác suất tới hết tuần / tháng: khoảng cách ÷ biên độ ngày kỳ vọng ÷ căn bậc hai số phiên còn lại, đo trên 24.421 trạng thái ngày (SPY 2007–2026; QQQ, DIA 2018–2026).<br>
+<b>MA tuần</b> chỉ dùng tuần đã đóng; vùng = MA ± 0,25 ATR của phiên trước.<br>
 <b>Nguồn:</b> ${esc(S.b.source)}, dữ liệu dựng lại mỗi phút trong giờ 4:00–16:15 New York. Công cụ theo dõi, không phải khuyến nghị đầu tư.</div></details>`;
 }
 
@@ -463,7 +501,7 @@ function render() {
   const nyNow = new Date().toLocaleDateString("en-CA", { timeZone: NYT }), nm = hm(Date.now() / 1000, NYT).split(":").reduce((a, x) => a * 60 + +x, 0), should = b.session === nyNow && nm >= 245 && nm < 960;
   if (should && age > 12) setBadge("warn", `Dữ liệu trễ ${Math.round(age)} phút, chưa dùng để vào lệnh`); else setBadge(b.phase === "closed" ? "done" : "live", ph);
   $("meta").textContent = `Dữ liệu lúc ${new Date(b.updatedAt).toLocaleString("vi-VN", { timeZone: VNT, hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })} giờ Việt Nam`;
-  for (const f of [renderVerdict, renderCards, renderHealth, renderPx, renderRegime, renderCal, renderSwing, renderCross, renderSector, renderJournal, renderMethod]) { try { f(); } catch (e) { console.error(f.name, e); } }
+  for (const f of [renderVerdict, renderCards, renderFrames, renderHealth, renderPx, renderRegime, renderCal, renderSwing, renderCross, renderSector, renderJournal, renderMethod]) { try { f(); } catch (e) { console.error(f.name, e); } }
 }
 async function grab(name, force) {
   const get = async () => { const r = await fetch(`data/${name}?t=${Date.now()}`, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); };

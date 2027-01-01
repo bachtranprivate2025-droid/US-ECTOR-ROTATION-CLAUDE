@@ -7,6 +7,8 @@ What is computed (rules and hit rates come from the backtests of 11–12/2026, s
    yesterday's range (PDH / PDL) is the likely draw.
 2. At 09:30: the open versus the value area and the nearer of PDH / PDL = default first target.
 3. At 10:00: the first 30-minute bar toward / against that target.
+   The same call on the last closed week (PWH / PWL) and month (PMH / PML) gives the targets of the bigger frames.
+   Backtest: agreement of D, W and M does not improve the daily call, so the frames are shown side by side.
 4. Live odds of trading PDH / PDL: distance / expected range of the day (ATR + VIX) / time left.
    Market background: RSP vs SPY and VIX here, breadth from rotation.json. Backtest 2007–2026: none of them
    improves the PDH / PDL call, only the size of the day (VIX), so they never change the side.
@@ -368,19 +370,51 @@ def weeks(daily: list[dict]) -> list[dict]:
     return out
 
 
-def week_block(daily: list[dict], days30: dict, day: str) -> dict | None:
-    """Levels and call of the last closed week, seen from session `day`."""
-    k = date.fromisoformat(day).isocalendar()[:2]
-    W = weeks(daily)
-    done = [w for w in W if w["k"] < k]
-    if not done:
+# Chance that an untouched level trades before the week / month ends, by x = distance / expected daily range /
+# sqrt(sessions left). Measured on 24,421 daily states of SPY (2007–2026), QQQ and DIA (2018–2026); the same curve
+# fits weeks and months, both sides and both halves of the sample.
+CURVE_HTF = [(0, 1.0), (.025, .92), (.075, .88), (.125, .835), (.176, .815), (.225, .765), (.276, .75), (.35, .677), (.45, .56), (.55, .522),
+             (.65, .449), (.75, .395), (.90, .31), (1.10, .216), (1.35, .143), (1.73, .063), (2.27, .023), (3.0, .008), (5.0, .001), (9, 0.0), (999, 0.0)]
+
+
+def interp(curve: list[tuple], x: float) -> float:
+    for (x0, y0), (x1, y1) in zip(curve, curve[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return 0.0
+
+
+def tf_block(daily: list[dict], days30: dict, cur: dict, now: datetime, monthly: bool) -> dict | None:
+    """Call and levels of the last closed week / month, plus the live odds of taking them before this one ends."""
+    key = (lambda d: d[:7]) if monthly else (lambda d: date.fromisoformat(d).isocalendar()[:2])
+    day, k = cur["date"], key(cur["date"])
+    prev = [b for b in daily if key(b["date"]) < k]
+    if not prev:
         return None
-    w = done[-1]
-    va = value_area([b for d in w["days"] for b in days30.get(d, [])])
-    c = call_of(w["h"], w["l"], w["c"], va[0], va[1])
-    cur = [w2 for w2 in W if w2["k"] == k]
-    return {"pwh": rnd(w["h"], 2), "pwl": rnd(w["l"], 2), "side": c["side"],
-            "upDone": bool(cur and cur[-1]["h"] > w["h"]), "dnDone": bool(cur and cur[-1]["l"] < w["l"])}
+    pk = key(prev[-1]["date"])
+    P = [b for b in prev if key(b["date"]) == pk]
+    h, l, c = max(b["h"] for b in P), min(b["l"] for b in P), P[-1]["c"]
+    v30 = [days30.get(b["date"]) for b in P]
+    va = value_area([b for d in v30 for b in d]) if all(v30) else (None, None, None)
+    call = call_of(h, l, c, va[0], va[1])
+    run = [(b["h"], b["l"]) for b in daily if key(b["date"]) == k and b["date"] < day]
+    if cur.get("hi") is not None:
+        run.append((cur["hi"], cur["lo"]))
+    up_done, dn_done = any(x[0] > h for x in run), any(x[1] < l for x in run)
+    # sessions left, this one included; during the session only the movement still to come counts
+    d, n = date.fromisoformat(day), 0
+    while key(d.isoformat()) == k:
+        n += is_session(d)
+        d += timedelta(days=1)
+    left = float(n)
+    if now.date().isoformat() == day and mins(now) > OPEN_M:
+        q = min(12.999, (mins(now) - OPEN_M) / 30)
+        left = n - 1 + LEFT[int(q)] + (LEFT[int(q) + 1] - LEFT[int(q)]) * (q - int(q))
+    px, u = cur.get("px"), cur["er"] / 100 * cur["refClose"]
+    odds = lambda dist, done: None if done or px is None or left <= 0 else 1.0 if dist <= 0 else rnd(interp(CURVE_HTF, dist / u / left ** 0.5), 3)  # noqa: E731
+    return {"from": P[0]["date"], "to": P[-1]["date"], "hi": rnd(h, 2), "lo": rnd(l, 2), "c": rnd(c, 2), "side": call["side"], "candle": call["candle"],
+            "clv": call["clv"], "va": call["va"], "hasVA": va[0] is not None, "upDone": up_done, "dnDone": dn_done, "left": n,
+            "p": {"up": odds(h - px, up_done) if px is not None else None, "dn": odds(px - l, dn_done) if px is not None else None}}
 
 
 def regime(d: list[dict]) -> dict:
@@ -610,7 +644,7 @@ def build(src, now: datetime, cache: Path | None = None) -> dict:
         s = {"t": t, "name": name}
         s["cur"] = session_block(target.isoformat(), ref, value_area(days30.get(ref["date"], [])), A[-1], b5[t], now, last_px,
                                  expected_range(t, 100 * A[-1] / ref["c"], vix_on(ref["date"])))
-        s["cur"]["week"] = week_block(done, days30, target.isoformat())
+        s["cur"]["tf"] = {"W": tf_block(done, days30, s["cur"], now, False), "M": tf_block(done, days30, s["cur"], now, True)}
         p = done[-2]
         s["last"] = session_block(ref["date"], p, value_area(days30.get(p["date"], [])), A[-2], b5[t], now, None,
                                   expected_range(t, 100 * A[-2] / p["c"], vix_on(p["date"])))

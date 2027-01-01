@@ -83,6 +83,7 @@ Bias trong ngày của **SPY · QQQ · DIA**: giá dễ quét đỉnh (PDH) hay 
 
 - **Call tối trước**: vị trí đóng cửa trong range + đóng so với value area 70% (nến 30 phút, 40 bin). **9:30**: mục tiêu = đầu range gần giá mở cửa nhất. **10:00**: nến 30 phút đầu xác nhận hoặc bỏ
 - **Xác suất live**: khoảng cách ÷ biên độ kỳ vọng (`RANGE_W`: ATR14 + VIX đóng cửa hôm trước) ÷ √(phần chuyển động còn lại, `LEFT`), đường cong `CURVE` trong `scripts/build_bias.py`, đo trên 64.297 trạng thái nửa giờ (SPY, QQQ 07/2020–12/2026; DIA 01/2023–12/2026)
+- **3 khung D · W · M** (`tf_block`): cùng luật call trên tuần và tháng đã đóng → PWH/PWL, PMH/PML; xác suất tới hết tuần/tháng theo `CURVE_HTF`. Backtest: cùng chiều không làm call ngày đúng hơn nên chỉ đặt cạnh nhau, không lọc
 - **Nền thị trường** (−4…+4): RSP vs SPY, breadth S&P 500, số ngành có đa số mã trên MA50 (từ `rotation.json`), VIX + VIX3M. Backtest 2007–2026: không làm call PDH/PDL đúng hơn nên không đổi hướng bias; VIX chỉ dùng để tính biên độ
 - Tỉ lệ theo trạng thái (hằng số `CAL` trong trang) đo trên 4.160 phiên. Bias không dự đoán hướng đóng cửa (~50/50)
 - Chế độ thị trường (QQQ/SPY so với MA200, MA50), tín hiệu swing từ Pullback & Downtrend Playbook, bối cảnh cross-asset (chưa backtest, không cộng vào bias), lịch tin Mỹ (ForexFactory), nhật ký tự chấm ~55 phiên gần nhất
